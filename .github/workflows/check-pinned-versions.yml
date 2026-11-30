@@ -49,6 +49,7 @@ jobs:
           UV_VERSION: ${{ steps.pins.outputs.uv_version }}
           TOOLCHAIN_REF: ${{ steps.pins.outputs.toolchain_ref }}
           TOOLCHAIN_REPO: ${{ steps.pins.outputs.toolchain_repo }}
+          TOOLCHAIN_TOKEN: ${{ secrets.MY_AGENT_SKILLS_TOKEN }}
         run: |
           set -uo pipefail
           report="$RUNNER_TEMP/drift.md"
@@ -84,12 +85,22 @@ jobs:
             drift=1
           fi
 
-          head_ref="$(git ls-remote "https://github.com/$TOOLCHAIN_REPO.git" HEAD | cut -f1)"
-          head_short="${head_ref:0:7}"
-          echo "toolchain:     pinned $TOOLCHAIN_REF, upstream head $head_short"
-          if [ "$head_short" != "$TOOLCHAIN_REF" ]; then
-            echo "- my-agent-skills: pinned \`$TOOLCHAIN_REF\`, upstream head \`$head_short\`" >> "$report"
-            drift=1
+          head_ref=""
+          if [ -n "${TOOLCHAIN_TOKEN:-}" ]; then
+            head_ref="$(GH_TOKEN="$TOOLCHAIN_TOKEN" gh api "repos/$TOOLCHAIN_REPO/commits/HEAD" --jq .sha 2>/dev/null || true)"
+          fi
+          if [ -z "$head_ref" ]; then
+            head_ref="$(git ls-remote "https://github.com/$TOOLCHAIN_REPO.git" HEAD 2>/dev/null | cut -f1 || true)"
+          fi
+          if [ -z "$head_ref" ]; then
+            echo "toolchain:     head unknown (the repository is private and no token was provided)"
+          else
+            head_short="${head_ref:0:7}"
+            echo "toolchain:     pinned $TOOLCHAIN_REF, upstream head $head_short"
+            if [ "$head_short" != "$TOOLCHAIN_REF" ]; then
+              echo "- my-agent-skills: pinned \`$TOOLCHAIN_REF\`, upstream head \`$head_short\`" >> "$report"
+              drift=1
+            fi
           fi
 
           if [ "$drift" -eq 1 ]; then

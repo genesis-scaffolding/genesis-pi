@@ -1,0 +1,39 @@
+[project]
+name = "genesis-pi"
+version = "0.1.0"
+description = "The pi agent sandbox image: the provisioning contract consumer and the image build."
+requires-python = ">=3.12"
+dependencies = []
+
+[project.scripts]
+pi-provision = "genesis_pi.cli:main"
+
+[build-system]
+requires = ["uv_build==0.13.8"]
+build-backend = "uv_build"
+
+[tool.uv]
+package = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "C4"]
+
+[tool.pyright]
+pythonVersion = "3.12"
+include = ["src"]
+exclude = ["**/__pycache__"]
+typeCheckingMode = "basic"
+
+[dependency-groups]
+dev = [
+    "pyright>=1.1.411",
+    "pytest>=9.1.1",
+    "ruff>=0.16.3",
+]

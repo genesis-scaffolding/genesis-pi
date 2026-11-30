@@ -82,17 +82,35 @@ class ValidationResult:
         return not self.violations
 
 
+def normalise_host(host: str) -> str:
+    """Strip the port and the brackets from a host string.
+
+    A credential file may hold a bare ``host:port`` (``127.0.0.1:8766``)
+    as well as a URL. Both forms have to be recognised.
+    """
+    cleaned = host.strip().lower()
+    if not cleaned:
+        return ""
+    if cleaned.startswith("["):
+        end = cleaned.find("]")
+        if end != -1:
+            return cleaned[1:end]
+        return cleaned
+    if cleaned.count(":") == 1:
+        return cleaned.split(":", 1)[0]
+    return cleaned
+
+
 def is_loopback_host(host: str) -> bool:
-    """Return True when the host names this machine.
+    """Return True when the host names this machine's loopback interface.
 
     ``127.0.0.1``, ``localhost`` and ``::1`` mean "the sandbox itself".
     An endpoint written that way is unreachable from inside the
     sandbox, so the image rejects it loudly.
     """
-    cleaned = host.strip().lower()
+    cleaned = normalise_host(host)
     if not cleaned:
         return False
-    cleaned = cleaned.strip("[]")
     if cleaned in ("localhost", "localhost.localdomain") or cleaned.endswith(".localhost"):
         return True
     try:
@@ -100,6 +118,31 @@ def is_loopback_host(host: str) -> bool:
     except ValueError:
         return False
     return address.is_loopback
+
+
+def is_unspecified_host(host: str) -> bool:
+    """Return True when the host is the unspecified address.
+
+    ``0.0.0.0`` and ``::`` mean "every interface of this machine", which
+    for an endpoint is as wrong as a loopback address: it points at the
+    sandbox, not at the service.
+    """
+    cleaned = normalise_host(host)
+    if not cleaned:
+        return False
+    try:
+        address = ipaddress.ip_address(cleaned)
+    except ValueError:
+        return False
+    return address.is_unspecified
+
+
+def is_local_host(host: str) -> bool:
+    """Return True when the host means this sandbox.
+
+    Loopback or unspecified: both point at the sandbox itself.
+    """
+    return is_loopback_host(host) or is_unspecified_host(host)
 
 
 def validate_endpoint(name: str, value: object) -> list[str]:
@@ -114,6 +157,8 @@ def validate_endpoint(name: str, value: object) -> list[str]:
         return [f"endpoints.{name}: has no host"]
     if is_loopback_host(host):
         return [f"endpoints.{name}: {host} is a loopback address; it points at the sandbox, not at the service"]
+    if is_unspecified_host(host):
+        return [f"endpoints.{name}: {host} is the unspecified address; it points at the sandbox, not at the service"]
     return []
 
 
@@ -223,6 +268,11 @@ def validate_credential_document(name: str, data: object) -> list[str]:
                 f"{name}.{field_name}: {host} is a loopback address; "
                 "the launcher must write the sandbox-internal address"
             )
+        elif is_unspecified_host(host):
+            violations.append(
+                f"{name}.{field_name}: {host} is the unspecified address; "
+                "the launcher must write the sandbox-internal address"
+            )
     return violations
 
 
@@ -252,6 +302,11 @@ def validate_credential_yaml(name: str, text: str) -> list[str]:
         if is_loopback_host(host):
             violations.append(
                 f"{name}.{field_name}: {host} is a loopback address; "
+                "the launcher must write the sandbox-internal address"
+            )
+        elif is_unspecified_host(host):
+            violations.append(
+                f"{name}.{field_name}: {host} is the unspecified address; "
                 "the launcher must write the sandbox-internal address"
             )
     return violations

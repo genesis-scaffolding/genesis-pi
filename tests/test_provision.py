@@ -59,6 +59,31 @@ def test_valid_contract_passes(tmp_path):
     assert report.endpoints == ["model_gateway"]
 
 
+def test_contract_root_without_a_manifest_is_not_ok(tmp_path):
+    contract = tmp_path / "launcher"
+    contract.mkdir()
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+
+    report = validate(contract, workspace, tmp_path / "agent")
+
+    assert not report.ok
+    assert report.violations
+
+
+def test_malformed_manifest_is_not_ok(tmp_path):
+    contract = tmp_path / "launcher"
+    contract.mkdir()
+    (contract / "manifest.json").write_text("{not json", encoding="utf-8")
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+
+    report = validate(contract, workspace, tmp_path / "agent")
+
+    assert not report.ok
+    assert report.violations
+
+
 def test_missing_credential_file_is_a_violation(tmp_path):
     contract = write_contract(tmp_path / "launcher")
     workspace = tmp_path / "workspace"

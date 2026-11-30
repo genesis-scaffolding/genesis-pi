@@ -56,7 +56,6 @@ FRONTDOOR_ENV_FILE = "frontdoor.env"
 class Report:
     """What the consumer did, what it checked and what it refused."""
 
-    ok: bool = True
     mode: str = "contract"
     contract_root: str | None = None
     workspace: str | None = None
@@ -70,6 +69,14 @@ class Report:
     frontdoor_port: int = DEFAULT_FRONTDOOR_PORT
     frontdoor_bind: str = DEFAULT_FRONTDOOR_BIND
     endpoints: list[str] = field(default_factory=list)
+
+    @property
+    def ok(self) -> bool:
+        """The contract holds when nothing violated it.
+
+        Derived, never set: no code path can forget to update it.
+        """
+        return not self.violations
 
     def to_dict(self) -> dict[str, object]:
         """Return the report as a JSON-serialisable dictionary."""
@@ -325,7 +332,6 @@ def validate(
         report.checked.append(str(env_source))
 
     check_credentials(resolved_workspace, contract_root, report)
-    report.ok = not report.violations
     return report
 
 
@@ -342,10 +348,8 @@ def apply(
     """
     report = validate(contract_root, workspace, agent_dir)
     if contract_root is None or not contract_root.is_dir():
-        report.ok = True
         return report
     if report.violations:
-        report.ok = False
         return report
 
     manifest_path = contract_root / "manifest.json"
@@ -371,5 +375,4 @@ def apply(
         else:
             report.unchanged.append(str(env_file))
 
-    report.ok = not report.violations
     return report

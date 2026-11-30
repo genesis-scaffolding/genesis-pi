@@ -58,6 +58,63 @@ def test_validate_exits_zero_on_a_valid_contract(tmp_path, capsys):
     assert "contract OK" in capsys.readouterr().out
 
 
+def test_validate_exits_one_when_the_contract_root_has_no_manifest(tmp_path, capsys):
+    contract = tmp_path / "launcher"
+    contract.mkdir()
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+
+    code = main(["validate", "--contract-root", str(contract), "--workspace", str(workspace)])
+
+    out = capsys.readouterr().out
+    assert code == 1
+    assert "VIOLATION" in out
+    assert "contract OK" not in out
+    assert "contract INVALID" in out
+
+
+def test_validate_exits_one_on_a_malformed_manifest(tmp_path, capsys):
+    contract = tmp_path / "launcher"
+    contract.mkdir()
+    (contract / "manifest.json").write_text("{not json", encoding="utf-8")
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+
+    code = main(["validate", "--contract-root", str(contract), "--workspace", str(workspace)])
+
+    out = capsys.readouterr().out
+    assert code == 1
+    assert "VIOLATION" in out
+    assert "contract OK" not in out
+    assert "contract INVALID" in out
+
+
+def test_apply_exits_one_when_the_contract_root_has_no_manifest(tmp_path, capsys):
+    contract = tmp_path / "launcher"
+    contract.mkdir()
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    agent_dir = tmp_path / "agent"
+    agent_dir.mkdir()
+
+    code = main(
+        [
+            "apply",
+            "--contract-root",
+            str(contract),
+            "--workspace",
+            str(workspace),
+            "--agent-dir",
+            str(agent_dir),
+        ]
+    )
+
+    out = capsys.readouterr().out
+    assert code == 1
+    assert "contract OK" not in out
+    assert list(agent_dir.iterdir()) == []
+
+
 def test_json_output_is_machine_readable(tmp_path, capsys):
     contract = write_contract(tmp_path / "launcher")
     workspace = write_workspace(tmp_path / "workspace")

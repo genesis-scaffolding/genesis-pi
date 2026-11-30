@@ -9,9 +9,12 @@ import pytest
 from genesis_pi.contract import (
     SCHEMA,
     ContractError,
+    is_local_host,
     is_loopback_host,
+    is_unspecified_host,
     load_manifest,
     validate_credential_document,
+    validate_credential_yaml,
     validate_manifest,
 )
 
@@ -156,6 +159,66 @@ def test_remote_hosts_are_not_loopback(host):
     assert not is_loopback_host(host)
 
 
+@pytest.mark.parametrize(
+    "host",
+    ["127.0.0.1:8766", "localhost:8766", "[::1]:8766", "127.0.0.1:80"],
+)
+def test_loopback_hosts_with_a_port_are_recognised(host):
+    assert is_loopback_host(host)
+
+
+@pytest.mark.parametrize("host", ["0.0.0.0", "0.0.0.0:8766", "::", "[::]:8766"])
+def test_unspecified_hosts_are_not_loopback_but_are_local(host):
+    assert not is_loopback_host(host)
+    assert is_unspecified_host(host)
+    assert is_local_host(host)
+
+
+def test_an_unspecified_endpoint_is_rejected():
+    manifest = dict(
+        VALID_MANIFEST,
+        endpoints={"model_gateway": "http://0.0.0.0:8090/v1"},
+    )
+
+    result = validate_manifest(manifest)
+
+    assert not result.ok
+    assert any("unspecified" in violation for violation in result.violations)
+
+
+def test_an_unspecified_ipv6_endpoint_is_rejected():
+    manifest = dict(
+        VALID_MANIFEST,
+        endpoints={"model_gateway": "http://[::]:8090/v1"},
+    )
+
+    result = validate_manifest(manifest)
+
+    assert not result.ok
+    assert any("unspecified" in violation for violation in result.violations)
+
+
+def test_a_scheme_less_loopback_credential_address_is_rejected():
+    violations = validate_credential_document("gac-tokens.json", {"api_host": "127.0.0.1:8766"})
+
+    assert violations
+    assert "loopback" in violations[0]
+
+
+def test_a_scheme_less_localhost_credential_address_is_rejected():
+    violations = validate_credential_document("gac-tokens.json", {"api_host": "localhost:8766"})
+
+    assert violations
+    assert "loopback" in violations[0]
+
+
+def test_a_scheme_less_unspecified_credential_address_is_rejected():
+    violations = validate_credential_document("gac-tokens.json", {"api_host": "0.0.0.0:8766"})
+
+    assert violations
+    assert "unspecified" in violations[0]
+
+
 def test_credential_document_loopback_is_rejected():
     violations = validate_credential_document(
         "gac-tokens.json", {"access_token": "x", "api_host": "http://127.0.0.1:8766"}
@@ -172,3 +235,17 @@ def test_credential_document_remote_host_passes():
     )
 
     assert violations == []
+
+
+def test_credential_yaml_loopback_is_rejected():
+    violations = validate_credential_yaml("ntfy-config.yaml", "default_host: 127.0.0.1:8092\n")
+
+    assert violations
+    assert "loopback" in violations[0]
+
+
+def test_credential_yaml_unspecified_is_rejected():
+    violations = validate_credential_yaml("ntfy-config.yaml", "default_host: 0.0.0.0:8092\n")
+
+    assert violations
+    assert "unspecified" in violations[0]

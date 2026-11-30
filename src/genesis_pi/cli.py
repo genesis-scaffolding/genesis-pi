@@ -130,7 +130,7 @@ def main(argv: list[str] | None = None) -> int:
         report = apply(contract_root, args.workspace, agent_dir, args.env_file)
 
     print_report(report, args.json, args.quiet)
-    if not report.ok:
+    if report.violations:
         return EXIT_VIOLATION
     return EXIT_OK
 

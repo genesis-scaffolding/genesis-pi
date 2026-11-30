@@ -231,9 +231,7 @@ def test_frontdoor_env_values_are_not_reported(tmp_path):
 
 
 def test_the_manifests_front_door_shape_reaches_the_env_file(tmp_path):
-    contract = write_contract(
-        tmp_path / "launcher", extra={"frontdoor": {"port": 31000, "bind": "0.0.0.0"}}
-    )
+    contract = write_contract(tmp_path / "launcher", extra={"frontdoor": {"port": 31000, "bind": "0.0.0.0"}})
     workspace = write_workspace(
         tmp_path / "workspace",
         {
@@ -254,9 +252,7 @@ def test_the_manifests_front_door_shape_reaches_the_env_file(tmp_path):
 
 
 def test_the_frontdoor_env_file_overrides_the_manifests_port(tmp_path):
-    contract = write_contract(
-        tmp_path / "launcher", extra={"frontdoor": {"port": 31000, "bind": "0.0.0.0"}}
-    )
+    contract = write_contract(tmp_path / "launcher", extra={"frontdoor": {"port": 31000, "bind": "0.0.0.0"}})
     (contract / "frontdoor.env").write_text("PORT=32000\n", encoding="utf-8")
     workspace = write_workspace(
         tmp_path / "workspace",

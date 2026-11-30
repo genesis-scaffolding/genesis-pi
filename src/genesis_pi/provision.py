@@ -125,14 +125,22 @@ def read_frontdoor_env(path: Path) -> tuple[dict[str, str], list[str]]:
     return env, warnings
 
 
-def write_env_file(path: Path, env: dict[str, str]) -> None:
-    """Write an environment mapping as a sourceable shell file."""
+def write_env_file(path: Path, env: dict[str, str]) -> bool:
+    """Write an environment mapping as a sourceable shell file.
+
+    Returns False when the file already had that content, so the caller
+    can report the file as unchanged.
+    """
     lines = ["# Written by pi-provision. Contains secrets: keep it private."]
     for key in sorted(env):
         lines.append(f"export {key}={shlex.quote(env[key])}")
+    payload = "\n".join(lines) + "\n"
+    if path.exists() and path.read_text(encoding="utf-8") == payload:
+        return False
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    path.write_text(payload, encoding="utf-8")
     os.chmod(path, 0o600)
+    return True
 
 
 def merge_settings(base: dict, overlay: dict) -> dict:
@@ -358,8 +366,10 @@ def apply(
         if env_source.is_file():
             file_env, _ = read_frontdoor_env(env_source)
             env.update(file_env)
-        write_env_file(env_file, env)
-        report.written.append(str(env_file))
+        if write_env_file(env_file, env):
+            report.written.append(str(env_file))
+        else:
+            report.unchanged.append(str(env_file))
 
     report.ok = not report.violations
     return report

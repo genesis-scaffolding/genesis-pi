@@ -18,8 +18,14 @@ WEB_ROOT="${PI_WEB_ROOT:-/opt/pi-web}"
 PROFILE_HOME_FALLBACK="${PI_PROFILE_HOME:-/tmp/pi-home}"
 CONTRACT_ROOT="${PI_CONTRACT_ROOT:-$HOME/.pi/launcher}"
 PROVISION_REQUIRED="${PI_PROVISION_REQUIRED:-0}"
+# The contract's front door environment, while it is being applied. It
+# holds a secret, so it is removed as soon as it has been sourced, and
+# by a trap if the container dies in the meantime.
+CONTRACT_ENV_FILE=""
 
-log() { printf '[entrypoint] %s\n' "$*"; }
+# The entrypoint's own lines go to stderr: stdout belongs to the
+# command the container was asked to run.
+log() { printf '[entrypoint] %s\n' "$*" >&2; }
 warn() { printf '[entrypoint] WARNING: %s\n' "$*" >&2; }
 die() {
   printf '[entrypoint] ERROR: %s\n' "$*" >&2
@@ -108,26 +114,29 @@ PY
 
 apply_contract() {
   local workspace="$1"
-  local env_file
 
   if [[ -n "$CONTRACT_ROOT" && -d "$CONTRACT_ROOT" ]]; then
-    env_file="$(mktemp "${TMPDIR:-/tmp}/pi-frontdoor-env.XXXXXX")"
-    chmod 600 "$env_file"
+    CONTRACT_ENV_FILE="$(mktemp "${TMPDIR:-/tmp}/pi-frontdoor-env.XXXXXX")"
+    chmod 600 "$CONTRACT_ENV_FILE"
+    # The env file holds the front door's password. A container killed
+    # in this window must not leave it in the writable layer.
+    trap 'rm -f "$CONTRACT_ENV_FILE"' EXIT INT TERM
     if ! pi-provision apply \
       --contract-root "$CONTRACT_ROOT" \
       --workspace "$workspace" \
-      --env-file "$env_file"; then
-      rm -f "$env_file"
+      --env-file "$CONTRACT_ENV_FILE"; then
       die "the provisioning contract is invalid; refusing to serve"
     fi
-    if [[ -s "$env_file" ]]; then
+    if [[ -s "$CONTRACT_ENV_FILE" ]]; then
       set -a
       # shellcheck disable=SC1090
-      . "$env_file"
+      . "$CONTRACT_ENV_FILE"
       set +a
       log "front door environment applied from the contract"
     fi
-    rm -f "$env_file"
+    rm -f "$CONTRACT_ENV_FILE"
+    CONTRACT_ENV_FILE=""
+    trap - EXIT INT TERM
   else
     if [[ "$PROVISION_REQUIRED" == "1" ]]; then
       die "no provisioning contract at $CONTRACT_ROOT and PI_PROVISION_REQUIRED=1"

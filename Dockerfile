@@ -61,6 +61,7 @@ ENV UV_PYTHON=${PYTHON_VERSION} \
     UV_TOOL_BIN_DIR=/opt/pi-agent/bin \
     UV_CACHE_DIR=/var/cache/uv \
     UV_LINK_MODE=copy \
+    NPM_CONFIG_CACHE=/var/cache/npm \
     HOME=/home/pi \
     PI_TOOLCHAIN_ROOT=/opt/pi-agent \
     PI_WEB_ROOT=/opt/pi-web \
@@ -87,7 +88,8 @@ RUN uv python install "${PYTHON_VERSION}" \
 # tryNative=false and breaks extensions whose transitive deps use
 # require("X/") (the tr46/punycode case).
 RUN npm install -g --ignore-scripts "@earendil-works/pi-coding-agent@${PI_VERSION}" \
- && pi --version
+ && pi --version \
+ && rm -rf /var/cache/npm
 
 # The front door: pi-web, installed from OUR lockfile (pi-web ships no
 # lockfile of its own, so its dependencies would resolve afresh).
@@ -104,7 +106,8 @@ RUN cd /tmp/pi-web-build \
         node_modules/@agegr/pi-web/package.json /opt/pi-web/ \
  && rm -rf node_modules/@agegr/pi-web \
  && printf '%s\n' "${PI_WEB_VERSION}" > /opt/pi-web/VERSION \
- && rm -rf /tmp/pi-web-build
+ && rm -rf /tmp/pi-web-build /var/cache/npm \
+ && node -e "const { rotatePreviewSecrets } = require('/opt/pi-web/bin/rotate-preview-secrets.js'); const result = rotatePreviewSecrets('/opt/pi-web/.next'); if (!result.ok) { console.error('the preview secrets could not be rotated:', result.reason); process.exit(1); } console.log('the preview secrets were rotated at build time');"
 
 # The toolchain, baked into the read-only prefix. install.sh writes only
 # under $HOME, so the build points HOME at the staging tree and moves
@@ -160,6 +163,7 @@ RUN (userdel --remove node 2>/dev/null || true) \
  && mkdir -p /home/pi/.pi /workspace /tmp/pi-home \
  && chown -R pi:pi /home/pi /workspace \
  && chown -R pi:pi /opt/pi-web/.next \
+ && rm -rf /home/pi/.npm /home/pi/.local /var/cache/npm /var/cache/uv \
  && chmod 755 /opt/pi-agent /opt/pi-web
 
 ENV HOME=/home/pi \

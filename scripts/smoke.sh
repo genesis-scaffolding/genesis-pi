@@ -19,6 +19,7 @@
 set -uo pipefail
 
 IMAGE="${1:-genesis-pi:local}"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WORKDIR="$(mktemp -d)"
 FAILED=0
 
@@ -61,38 +62,10 @@ fi
 # C5: no secret in the image
 # --------------------------------------------------------------------------
 printf '\n== C5  no secret in the image ==\n'
-secret_files="$(docker run --rm --network none --entrypoint bash "$IMAGE" -c '
-  find / -xdev -type f \
-    \( -name "auth.json" -o -name "*-tokens.json" -o -name "gmail-config.json" \
-       -o -name "ntfy-config.yaml" -o -name "web-config.json" -o -name ".env" \) \
-    -not -path "/proc/*" -not -path "/sys/*" 2>/dev/null | head -n 20
-' 2>/dev/null)"
-if [[ -n "$secret_files" ]]; then
-  fail "C5 the image carries credential files:"
-  info "$secret_files"
+if bash "$SCRIPT_DIR/scan-secrets.sh" "$IMAGE"; then
+  pass "C5 the image carries no secret"
 else
-  pass "C5 no credential file in the image"
-fi
-if docker run --rm --network none --entrypoint env "$IMAGE" 2>/dev/null | grep -q "PI_WEB_PASSWORD"; then
-  fail "C5 the image environment carries a front door password"
-else
-  pass "C5 the image environment carries no front door password"
-fi
-secret_text="$(docker run --rm --network none --entrypoint bash "$IMAGE" -c '
-  grep -rIl --exclude-dir=node_modules --exclude-dir=.next \
-    -e "PI_WEB_PASSWORD=" -e "GENESIS_API_KEY" -e "sk-ant-" \
-    /opt/pi-agent/home /home /etc /root 2>/dev/null | head -n 20
-' 2>/dev/null)"
-if [[ -n "$secret_text" ]]; then
-  fail "C5 the image contains credential-looking text:"
-  info "$secret_text"
-else
-  pass "C5 no credential-looking text in the image"
-fi
-if docker history --no-trunc "$IMAGE" 2>/dev/null | grep -qiE "PI_WEB_PASSWORD=|sk-ant-|auth\.json"; then
-  fail "C5 the build history mentions a secret"
-else
-  pass "C5 the build history mentions no secret"
+  fail "C5 the image carries a secret"
 fi
 
 # --------------------------------------------------------------------------

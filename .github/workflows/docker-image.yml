@@ -161,8 +161,10 @@ jobs:
       - name: No secret in the image (C5)
         run: |
           set -euo pipefail
-          bash genesis-pi/scripts/scan-secrets.sh \
-            "${{ env.IMAGE }}:sha-${{ steps.meta.outputs.version }}-${{ matrix.arch.suffix }}"
+          # The metadata version output IS one of the tags the image was
+          # loaded with: latest-<arch> on a main push, sha-<short>-<arch>
+          # on a tag push.
+          bash genesis-pi/scripts/scan-secrets.sh "${{ env.IMAGE }}:${{ steps.meta.outputs.version }}"
 
       - name: Push (per-arch)
         uses: docker/build-push-action@v6

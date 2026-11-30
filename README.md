@@ -66,9 +66,11 @@ versions.env               every pin, in one file
 network-manifest.json      the binaries that perform network I/O
 pi-web/                    the front door's install context (pinned, locked)
 profile/models.json        the baked pi provider configuration (the cluster
-                           model gateway, with a placeholder key)
+                           model gateway with a placeholder key, and no
+                           model catalogue: the launcher ships that)
 pi-provision/              (src/genesis_pi) the contract consumer
 scripts/assemble-context.sh  the build context assembly
+scripts/scan-secrets.sh    the C5 gate: no secret in the image
 scripts/smoke.sh           the local QA gates
 docs/adr/                  the ADRs
 docs/plans/                the plans
@@ -114,3 +116,22 @@ registry (the build, the pins, the signature) run in CI. The
 acceptance steps that need the launcher and the cluster (a real chat
 through the gateway, the CLIs authenticating, several agents in one
 sandbox) are the launcher's business, not this repository's.
+
+## The image size
+
+Measured on the build machine (amd64, `docker image inspect`):
+
+| Image | Uncompressed | Compressed |
+|---|---|---|
+| `genesis-pi:local` (chromium) | 3.94 GB | 932 MB |
+| `genesis-pi:no-chromium` | 2.12 GB | 469 MB |
+
+Chromium costs about **1.8 GB**: 919 MB of playwright browsers plus the
+system packages `--with-deps` pulls in. That is more than the ~400 MB
+the plan estimated. `INSTALL_CHROMIUM=1` is a size decision, not a
+default the plan made: build with `--build-arg INSTALL_CHROMIUM=0` (or
+`make build INSTALL_CHROMIUM=0`) when the sandbox does not need it.
+
+The rest of the image: the front door's `node_modules` 563 MB, pi
+171 MB, the toolchain's uv venv 165 MB, the staged profile 75 MB, the
+front door's build output 37 MB.

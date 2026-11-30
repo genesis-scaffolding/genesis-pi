@@ -147,6 +147,13 @@ The file's values win over the manifest's `frontdoor.port` and
 `models.json` replaces the baked provider configuration in
 `$HOME/.pi/agent/models.json`.
 
+The baked provider (`profile/models.json` in this repository) names the
+cluster model gateway with a placeholder key, and **carries no model
+catalogue**. The launcher must ship a `models.json` with the cluster's
+model IDs; until it does, the sandbox has no model to talk to and every
+chat fails at the gateway. Dev mode (no contract at all) is
+unprovisioned for the same reason.
+
 `settings.json` is an overlay: it is merged over the profile's
 `$HOME/.pi/agent/settings.json`. Nested objects are merged key by key;
 every other value replaces. Writing the same overlay twice changes

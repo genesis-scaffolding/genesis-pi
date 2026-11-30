@@ -77,6 +77,17 @@ PI_WEB_IDLE_TIMEOUT_MS=0           a sandbox never idles itself out
 `PI_CODING_AGENT_DIR` is not baked as a literal: the entrypoint computes
 it from the (possibly relocated) `HOME`.
 
+## The baked provider configuration
+
+`/opt/pi-agent/home/.pi/agent/models.json` is the image's baked pi
+provider configuration: the cluster model gateway, with a placeholder
+key. **It carries no model catalogue.** The cluster's model IDs are not
+known to this repository, so the launcher must ship a `models.json`
+through the contract; until it does, the sandbox has no model to talk
+to and every chat fails at the gateway. Dev mode (no contract) is
+therefore unprovisioned: the front door comes up, the profile is
+materialised, but there is no usable model.
+
 ## The start-up
 
 The entrypoint (`/opt/pi-agent/entrypoint.sh`) does, in order:

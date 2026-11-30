@@ -1,0 +1,323 @@
+name: Build Docker image
+
+# Every main push produces a downloadable image:
+#   ghcr.io/genesis-scaffolding/genesis-pi:latest     (rolling main tip)
+#   ghcr.io/genesis-scaffolding/genesis-pi:sha-<short> (per commit)
+# Every tag push additionally produces a versioned image under the tag's
+# own name (v0.1.0 -> :v0.1.0). Same shape as the fleet's other builds:
+# per-arch build jobs on native runners, then a manifest job that
+# combines them with `docker buildx imagetools`.
+#
+# The build context is assembled by scripts/assemble-context.sh, exactly
+# as `make build` does it locally: the repo's build inputs plus the
+# pinned my-agent-skills checkout.
+#
+# The image is signed with cosign (keyless), because the outer layer
+# verifies images before it boots them.
+#
+# The gates, in the order they run:
+#   test    C11  the contract consumer's unit tests
+#   build   C1   the build, C5  the secret scan (before the push), C8  the sign
+#   smoke   C2   the pins, C3  the toolchain, C5  the secret scan again,
+#                C6  no network, C7  the signature, C9  the front door,
+#                C10 the contract
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*', '[0-9]+.[0-9]+.[0-9]+*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+  id-token: write
+
+env:
+  IMAGE: ghcr.io/${{ github.repository }}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          path: genesis-pi
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          version: "0.13.8"
+
+      - name: The contract consumer's unit tests (C11)
+        working-directory: genesis-pi
+        run: |
+          set -euo pipefail
+          uv sync --group dev
+          uv run pytest -q
+
+  build:
+    runs-on: ${{ matrix.arch.runs_on }}
+    # The arm64 row is written but disabled: the image is amd64-only for
+    # now (goodies minimal). Flip `enabled` to true and the manifest job
+    # below picks up the second architecture.
+    if: ${{ matrix.arch.enabled }}
+    needs: [test]
+    strategy:
+      fail-fast: false
+      matrix:
+        arch:
+          - { suffix: amd64, runs_on: ubuntu-latest, enabled: true }
+          - { suffix: arm64, runs_on: ubuntu-24.04-arm, enabled: false }
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          path: genesis-pi
+
+      - name: Read the pins
+        id: pins
+        run: |
+          set -euo pipefail
+          cat genesis-pi/versions.env
+          set -a
+          . genesis-pi/versions.env
+          set +a
+          {
+            echo "node_image=$NODE_IMAGE"
+            echo "pi_version=$PI_VERSION"
+            echo "pi_web_version=$PI_WEB_VERSION"
+            echo "uv_version=$UV_VERSION"
+            echo "python_version=$PYTHON_VERSION"
+            echo "playwright_version=$PLAYWRIGHT_VERSION"
+            echo "toolchain_ref=$MY_AGENT_SKILLS_REF"
+            echo "toolchain_repo=$MY_AGENT_SKILLS_REPO"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Checkout the pinned toolchain
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ steps.pins.outputs.toolchain_repo }}
+          ref: ${{ steps.pins.outputs.toolchain_ref }}
+          # The toolchain repository is private: it needs a read-only
+          # token. Make the repository public and this step can drop the
+          # token.
+          token: ${{ secrets.MY_AGENT_SKILLS_TOKEN }}
+          path: my-agent-skills
+
+      - name: Assemble the build context
+        run: bash genesis-pi/scripts/assemble-context.sh "$GITHUB_WORKSPACE/.build-context"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Docker metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.IMAGE }}
+          # Per-arch tags carry the arch suffix; the manifest job strips it.
+          # is_default_branch gates the rolling tag to main pushes only.
+          tags: |
+            type=raw,value=latest-${{ matrix.arch.suffix }},enable={{is_default_branch}}
+            type=sha,prefix=sha-,suffix=-${{ matrix.arch.suffix }}
+            type=ref,event=tag,suffix=-${{ matrix.arch.suffix }}
+
+      - name: Login to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # The image is built into the local daemon first, scanned for
+      # secrets, and only then pushed. A credential baked by accident
+      # must never reach the registry.
+      # NOTE: `load` needs a single platform. When the arm64 row is
+      # enabled, move the scan into its own job that builds for one
+      # platform at a time.
+      - name: Build (not pushed yet)
+        uses: docker/build-push-action@v6
+        with:
+          context: .build-context
+          file: .build-context/Dockerfile
+          platforms: linux/${{ matrix.arch.suffix }}
+          push: false
+          load: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            NODE_IMAGE=${{ steps.pins.outputs.node_image }}
+            PI_VERSION=${{ steps.pins.outputs.pi_version }}
+            PI_WEB_VERSION=${{ steps.pins.outputs.pi_web_version }}
+            UV_VERSION=${{ steps.pins.outputs.uv_version }}
+            PYTHON_VERSION=${{ steps.pins.outputs.python_version }}
+            PLAYWRIGHT_VERSION=${{ steps.pins.outputs.playwright_version }}
+            MY_AGENT_SKILLS_REF=${{ steps.pins.outputs.toolchain_ref }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: No secret in the image (C5)
+        run: |
+          set -euo pipefail
+          # The metadata version output IS one of the tags the image was
+          # loaded with: latest-<arch> on a main push, sha-<short>-<arch>
+          # on a tag push.
+          bash genesis-pi/scripts/scan-secrets.sh "${{ env.IMAGE }}:${{ steps.meta.outputs.version }}"
+
+      - name: Push (per-arch)
+        uses: docker/build-push-action@v6
+        with:
+          context: .build-context
+          file: .build-context/Dockerfile
+          platforms: linux/${{ matrix.arch.suffix }}
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            NODE_IMAGE=${{ steps.pins.outputs.node_image }}
+            PI_VERSION=${{ steps.pins.outputs.pi_version }}
+            PI_WEB_VERSION=${{ steps.pins.outputs.pi_web_version }}
+            UV_VERSION=${{ steps.pins.outputs.uv_version }}
+            PYTHON_VERSION=${{ steps.pins.outputs.python_version }}
+            PLAYWRIGHT_VERSION=${{ steps.pins.outputs.playwright_version }}
+            MY_AGENT_SKILLS_REF=${{ steps.pins.outputs.toolchain_ref }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@v3
+
+      - name: Sign the image (C8)
+        env:
+          TAGS: ${{ steps.meta.outputs.tags }}
+        run: |
+          set -euo pipefail
+          for tag in $TAGS; do
+            cosign sign --yes "$tag"
+          done
+
+  manifest:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Docker metadata (final tags)
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.IMAGE }}
+          tags: |
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=sha,prefix=sha-
+            type=ref,event=tag
+
+      - name: Login to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Create the manifest
+        env:
+          TAGS: ${{ steps.meta.outputs.tags }}
+        run: |
+          set -euo pipefail
+          for tag in $TAGS; do
+            docker buildx imagetools create \
+              -t "$tag" \
+              "$tag-amd64"
+            # When the arm64 matrix row is enabled, add the arm64 source
+            # here:
+            #   "$tag-arm64"
+          done
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@v3
+
+      - name: Sign the manifest (C8)
+        env:
+          TAGS: ${{ steps.meta.outputs.tags }}
+        run: |
+          set -euo pipefail
+          for tag in $TAGS; do
+            cosign sign --yes "$tag"
+          done
+
+  smoke:
+    needs: [test, build, manifest]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          path: genesis-pi
+
+      # One name for the reference under test, so no step can pick up
+      # the untagged workflow-level IMAGE by accident.
+      - name: Pull the image
+        run: |
+          set -euo pipefail
+          short="$(git -C genesis-pi rev-parse --short HEAD)"
+          echo "IMAGE_REF=$IMAGE:sha-$short" >> "$GITHUB_ENV"
+          docker pull "$IMAGE:sha-$short"
+
+      - name: The toolchain is present (C3)
+        run: |
+          set -euo pipefail
+          docker run --rm --network none "$IMAGE_REF" bash -c '
+            command -v pi pi-web gac genesis web optin agent-workspace ntfy python3 node git
+          '
+
+      - name: The versions match the pins (C2)
+        run: |
+          set -euo pipefail
+          . genesis-pi/versions.env
+          echo "pinned pi:      $PI_VERSION"
+          echo "pinned pi-web:  $PI_WEB_VERSION"
+          echo "pinned python:  $PYTHON_VERSION"
+          echo "pinned base:    $NODE_IMAGE"
+
+          pi_version="$(docker run --rm --network none "$IMAGE_REF" pi --version | tr -d '[:space:]')"
+          pi_web_version="$(docker run --rm --network none "$IMAGE_REF" cat /opt/pi-web/VERSION | tr -d '[:space:]')"
+          python_version="$(docker run --rm --network none "$IMAGE_REF" python3 --version | awk '{print $2}')"
+          bundled_pi="$(docker run --rm --network none "$IMAGE_REF" node -p \
+            "require('/opt/pi-web/node_modules/@earendil-works/pi-coding-agent/package.json').version" | tr -d '[:space:]')"
+
+          echo "image pi:       $pi_version"
+          echo "image pi-web:   $pi_web_version"
+          echo "image python:   $python_version"
+          echo "front door pi:  $bundled_pi"
+
+          [ "$pi_version" = "$PI_VERSION" ] || { echo "FAIL pi: $pi_version != $PI_VERSION"; exit 1; }
+          [ "$pi_web_version" = "$PI_WEB_VERSION" ] || { echo "FAIL pi-web: $pi_web_version != $PI_WEB_VERSION"; exit 1; }
+          # The pin is the minor version; the image may carry a patch.
+          case "$python_version" in
+            "$PYTHON_VERSION".*) ;;
+            *) echo "FAIL python: $python_version does not match the pin $PYTHON_VERSION"; exit 1 ;;
+          esac
+          # The coherence check: the front door bundles the pi SDK at an
+          # exact version. A mismatch is a broken image, not a bump.
+          [ "$bundled_pi" = "$PI_VERSION" ] || { echo "FAIL the front door bundles pi $bundled_pi, the image pins $PI_VERSION"; exit 1; }
+          echo "C2 the pins are honoured"
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@v3
+
+      - name: The image is signed (C7)
+        run: |
+          set -euo pipefail
+          cosign verify \
+            --certificate-identity-regexp "^https://github.com/${{ github.repository }}/.github/workflows/.*" \
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+            "$IMAGE_REF"
+          echo "C7 the image is signed"
+
+      - name: The local QA gates
+        run: |
+          set -euo pipefail
+          bash genesis-pi/scripts/smoke.sh "$IMAGE_REF"

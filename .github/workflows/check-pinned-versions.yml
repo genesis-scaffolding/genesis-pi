@@ -1,0 +1,134 @@
+name: Check the pinned versions
+
+# "Watching upstream". The pins live in versions.env and only move by a
+# reviewed pull request. This workflow never bumps a pin: it compares the
+# pins with npm, GitHub and the toolchain repository, and opens (or
+# updates) an issue when they drift.
+#
+# The important check is the coherence one: pi-web bundles the pi SDK at
+# an exact version. A pi-web release built against a newer pi is a
+# mismatch, not a bump: both pins move together, or neither does.
+
+on:
+  schedule:
+    - cron: '17 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Read the pins
+        id: pins
+        run: |
+          set -euo pipefail
+          cat versions.env
+          set -a
+          . versions.env
+          set +a
+          {
+            echo "pi_version=$PI_VERSION"
+            echo "pi_web_version=$PI_WEB_VERSION"
+            echo "uv_version=$UV_VERSION"
+            echo "toolchain_ref=$MY_AGENT_SKILLS_REF"
+            echo "toolchain_repo=$MY_AGENT_SKILLS_REPO"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Compare the pins with upstream
+        id: compare
+        env:
+          PI_VERSION: ${{ steps.pins.outputs.pi_version }}
+          PI_WEB_VERSION: ${{ steps.pins.outputs.pi_web_version }}
+          UV_VERSION: ${{ steps.pins.outputs.uv_version }}
+          TOOLCHAIN_REF: ${{ steps.pins.outputs.toolchain_ref }}
+          TOOLCHAIN_REPO: ${{ steps.pins.outputs.toolchain_repo }}
+          TOOLCHAIN_TOKEN: ${{ secrets.MY_AGENT_SKILLS_TOKEN }}
+        run: |
+          set -uo pipefail
+          report="$RUNNER_TEMP/drift.md"
+          drift=0
+
+          latest_pi="$(npm view @earendil-works/pi-coding-agent version)"
+          echo "pi:            pinned $PI_VERSION, upstream $latest_pi"
+          if [ "$latest_pi" != "$PI_VERSION" ]; then
+            echo "- pi: pinned \`$PI_VERSION\`, upstream \`$latest_pi\`" >> "$report"
+            drift=1
+          fi
+
+          latest_pi_web="$(npm view @agegr/pi-web version)"
+          echo "pi-web:        pinned $PI_WEB_VERSION, upstream $latest_pi_web"
+          if [ "$latest_pi_web" != "$PI_WEB_VERSION" ]; then
+            echo "- pi-web: pinned \`$PI_WEB_VERSION\`, upstream \`$latest_pi_web\`" >> "$report"
+            drift=1
+          fi
+
+          # The coherence check: the front door's bundled pi SDK must be
+          # the pinned pi.
+          bundled_pi="$(npm view "@agegr/pi-web@$PI_WEB_VERSION" dependencies.@earendil-works/pi-coding-agent)"
+          echo "pi-web bundles: pi $bundled_pi"
+          if [ "$bundled_pi" != "$PI_VERSION" ]; then
+            echo "- pi-web $PI_WEB_VERSION bundles pi \`$bundled_pi\`, the image pins pi \`$PI_VERSION\`. Bump both, or stay." >> "$report"
+            drift=1
+          fi
+
+          latest_uv="$(curl -fsSL https://api.github.com/repos/astral-sh/uv/releases/latest | jq -r .tag_name | sed 's/^v//')"
+          echo "uv:            pinned $UV_VERSION, upstream $latest_uv"
+          if [ "$latest_uv" != "$UV_VERSION" ]; then
+            echo "- uv: pinned \`$UV_VERSION\`, upstream \`$latest_uv\`" >> "$report"
+            drift=1
+          fi
+
+          head_ref=""
+          if [ -n "${TOOLCHAIN_TOKEN:-}" ]; then
+            head_ref="$(GH_TOKEN="$TOOLCHAIN_TOKEN" gh api "repos/$TOOLCHAIN_REPO/commits/HEAD" --jq .sha 2>/dev/null || true)"
+          fi
+          if [ -z "$head_ref" ]; then
+            head_ref="$(git ls-remote "https://github.com/$TOOLCHAIN_REPO.git" HEAD 2>/dev/null | cut -f1 || true)"
+          fi
+          if [ -z "$head_ref" ]; then
+            echo "toolchain:     head unknown (the repository is private and no token was provided)"
+          else
+            head_short="${head_ref:0:7}"
+            echo "toolchain:     pinned $TOOLCHAIN_REF, upstream head $head_short"
+            if [ "$head_short" != "$TOOLCHAIN_REF" ]; then
+              echo "- my-agent-skills: pinned \`$TOOLCHAIN_REF\`, upstream head \`$head_short\`" >> "$report"
+              drift=1
+            fi
+          fi
+
+          if [ "$drift" -eq 1 ]; then
+            {
+              echo "The pins in \`versions.env\` have drifted from upstream."
+              echo
+              cat "$report"
+              echo
+              echo "No pin is bumped by this workflow. Move them by a reviewed pull request."
+            } > "$RUNNER_TEMP/issue.md"
+            echo "drift=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "drift=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Open or update the issue
+        if: steps.compare.outputs.drift == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PI_VERSION: ${{ steps.pins.outputs.pi_version }}
+        run: |
+          set -euo pipefail
+          title="pinned versions have drifted (pi $PI_VERSION)"
+          existing="$(gh issue list --state open --search "$title in:title" --json number --jq '.[0].number' || true)"
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body-file "$RUNNER_TEMP/issue.md"
+            echo "updated issue $existing"
+          else
+            gh issue create --title "$title" --body-file "$RUNNER_TEMP/issue.md"
+            echo "opened a new issue"
+          fi

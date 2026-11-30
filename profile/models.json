@@ -1,0 +1,12 @@
+{
+  "$schema": "https://pi.dev/schemas/models.schema.json",
+  "providers": {
+    "genesis-gateway": {
+      "name": "Genesis model gateway",
+      "baseUrl": "http://bifrost.genesis.svc.cluster.local:8090/v1",
+      "api": "openai-completions",
+      "apiKey": "placeholder",
+      "models": []
+    }
+  }
+}

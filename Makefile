@@ -1,4 +1,7 @@
-.PHONY: help install install-dev lint format typecheck test build-context build smoke run clean
+.PHONY: help build-context build smoke check-guest run clean version
+
+# The image's source. Not a pin: it names where the image comes from.
+IMAGE_SOURCE ?= https://github.com/genesis-scaffolding/genesis-pi
 
 # -----------------------------------------------------------------------------
 # Meta
@@ -11,35 +14,10 @@ help:
 			printf "%-15s %s\n" "$$cmd" "$$desc"; \
 		done
 
-# -----------------------------------------------------------------------------
-# Install
-# -----------------------------------------------------------------------------
-
-install:  ## Install dependencies
-	uv sync --group dev
-
-install-dev:  ## Install dependencies including dev tools
-	uv sync --group dev
-
-# -----------------------------------------------------------------------------
-# Code quality
-# -----------------------------------------------------------------------------
-
-lint:  ## Auto-fix and check lint issues
-	uv run ruff check src/ tests/ --fix
-
-format:  ## Format code with ruff
-	uv run ruff format src/ tests/
-
-typecheck:  ## Run pyright type checker
-	uv run pyright src/ tests/
-
-# -----------------------------------------------------------------------------
-# Test
-# -----------------------------------------------------------------------------
-
-test:  ## Run the unit tests
-	uv run pytest -v
+version:  ## Print the image's version and its pins
+	@set -a; . ./versions.env; set +a; \
+	printf 'genesis-pi %s (toolchain %s, pi %s, pi-web %s)\n' \
+		"$$IMAGE_VERSION" "$$MY_AGENT_SKILLS_REF" "$$PI_VERSION" "$$PI_WEB_VERSION"
 
 # -----------------------------------------------------------------------------
 # Image
@@ -58,13 +36,19 @@ build: build-context  ## Build the image locally (reads versions.env for the pin
 		--build-arg PYTHON_VERSION="$$PYTHON_VERSION" \
 		--build-arg PLAYWRIGHT_VERSION="$$PLAYWRIGHT_VERSION" \
 		--build-arg MY_AGENT_SKILLS_REF="$$MY_AGENT_SKILLS_REF" \
-		$(if $(filter 0,$(INSTALL_CHROMIUM)),--build-arg INSTALL_CHROMIUM=0,) \
+		--build-arg IMAGE_VERSION="$$IMAGE_VERSION" \
+		--build-arg IMAGE_REVISION="$$(git rev-parse --short HEAD 2>/dev/null || echo unknown)" \
+		--build-arg IMAGE_SOURCE="$(IMAGE_SOURCE)" \
+		--build-arg INSTALL_CHROMIUM="$(if $(INSTALL_CHROMIUM),$(INSTALL_CHROMIUM),0)" \
 		-t genesis-pi:local \
 		-f .build-context/Dockerfile \
 		.build-context
 
 smoke:  ## Run the local QA gates against genesis-pi:local
 	bash scripts/smoke.sh genesis-pi:local
+
+check-guest:  ## Check the brig guest requirements against genesis-pi:local
+	bash scripts/check-guest-image.sh genesis-pi:local
 
 run:  ## Run the image locally (the front door on :30141)
 	docker run --rm -p 30141:30141 genesis-pi:local
@@ -73,8 +57,5 @@ run:  ## Run the image locally (the front door on :30141)
 # Utility
 # -----------------------------------------------------------------------------
 
-clean:  ## Remove caches and the build context
-	uv clean
+clean:  ## Remove the build context
 	rm -rf .build-context
-	find . -type d -name __pycache__ -exec rm -rf {} + 2>/dev/null || true
-	find . -type f -name "*.pyc" -delete

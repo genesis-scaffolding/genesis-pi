@@ -6,7 +6,6 @@
 #   <context>/entrypoint.sh
 #   <context>/versions.env
 #   <context>/network-manifest.json
-#   <context>/pi-provision/         the contract consumer (src/genesis_pi)
 #   <context>/pi-web/               package.json + package-lock.json
 #   <context>/my-agent-skills/      the pinned checkout of the toolchain repo
 #
@@ -43,12 +42,8 @@ cp "$REPO_ROOT/Dockerfile" \
    "$REPO_ROOT/.dockerignore" \
    "$CONTEXT_DIR/"
 
-mkdir -p "$CONTEXT_DIR/pi-provision"
-cp -a "$REPO_ROOT/src/genesis_pi" "$CONTEXT_DIR/pi-provision/"
-rm -rf "$CONTEXT_DIR/pi-provision/genesis_pi/__pycache__"
 cp -a "$REPO_ROOT/pi-web" "$CONTEXT_DIR/pi-web"
-mkdir -p "$CONTEXT_DIR/profile"
-cp -a "$REPO_ROOT/profile/." "$CONTEXT_DIR/profile/"
+rm -rf "$CONTEXT_DIR/pi-web/node_modules"
 
 # The toolchain checkout, without the parts the image does not need.
 mkdir -p "$CONTEXT_DIR/my-agent-skills"

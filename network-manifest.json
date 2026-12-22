@@ -1,12 +1,12 @@
 {
   "schema": "genesis-pi/network-manifest/1",
-  "comment": "The binaries in this image that perform network I/O, with absolute paths, so a policy author can bind per-binary rules. The image itself carries no proxy, no allowlist and no firewall: the outer layer owns egress.",
+  "comment": "The binaries in this image that perform network I/O, with absolute paths, so a policy author can bind per-binary rules. The image itself carries no proxy, no allowlist and no firewall: brig owns egress.",
   "listening_ports": [
     {
       "port": 30141,
       "protocol": "tcp",
       "owner": "the front door (pi-web)",
-      "note": "The sandbox's canonical port. The image binds 0.0.0.0 inside the sandbox; the outer layer or the launcher's proxy is what keeps it unreachable from outside."
+      "note": "The sandbox's one port. The image binds 0.0.0.0 inside the guest; brig publishes it on 127.0.0.1 on the host unless the operator says otherwise."
     }
   ],
   "binaries": [
@@ -27,8 +27,13 @@
     },
     {
       "path": "/opt/pi-agent/bin",
-      "role": "the CLI shims on PATH (12 uv shims plus optin, agent-workspace, pi-yolo, ntfy, pi-provision)",
+      "role": "the CLI shims on PATH (12 uv shims plus optin, agent-workspace, pi-yolo, ntfy)",
       "network": "outbound through the interpreters above"
+    },
+    {
+      "path": "/usr/local/bin/genesis-pi",
+      "role": "the entrypoint: it resolves the home, materialises the toolchain and execs the front door",
+      "network": "none of its own; it execs the front door"
     },
     {
       "path": "/usr/bin/curl",

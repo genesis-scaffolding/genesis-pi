@@ -1,10 +1,5 @@
 .git
-.venv
-__pycache__
-*.pyc
-.pytest_cache
-.ruff_cache
-tests
+node_modules
 docs
 .github
 .build-context

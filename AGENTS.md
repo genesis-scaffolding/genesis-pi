@@ -1,10 +1,9 @@
 # Development Rules
 
-This project is the pi agent sandbox image: the container that carries
-pi, the pi-web front door and the whole `my-agent-skills` toolchain,
-plus the contract consumer (`pi-provision`) that validates what the
-future genesis agent launcher provisions. Uses uv, ruff, pyright,
-pytest, and make.
+This project is the pi agent sandbox image: the container brig runs for
+one user, carrying pi, the pi-web front door and the whole
+`my-agent-skills` toolchain. Shell, Docker and GitHub Actions. There
+is no python in this repository.
 
 ## Conversational Style
 
@@ -23,22 +22,24 @@ step carefully and keep you posted on progress.
 
 ## Tool Chain
 
-Use `uv` for all Python commands. Never run system Python.
+The repository is shell, Docker and YAML. There is no package manager
+here: no uv, no pip, no npm install of your own.
 
 ```
 # Correct
-uv run python script.py
-uv run pytest
-uv run ruff check .
+bash scripts/smoke.sh genesis-pi:local
+docker build ...
+make build
 
 # Wrong
-python script.py
-pytest
+uv run pytest
+pip install ...
 ```
 
-Use `uv add` and `uv remove` to manage dependencies. Do not edit `pyproject.toml` by hand.
+`make` holds the dev commands. Run `make help` to see the targets.
 
-Use `make` for dev commands. Run `make help` to see available targets.
+Shell scripts are bash. Use `bash -n` before committing one, and
+`set -euo pipefail` at the top of every script.
 
 ## Workflow
 
@@ -66,7 +67,7 @@ Write a plan when the change touches multiple files or involves architecture. Tr
 3. Agent writes the ADR and plan.
 4. Developer reviews and approves.
 5. Agent codes with full autonomy until done.
-6. Agent runs lint, typecheck, and tests.
+6. Agent runs the gates.
 7. Agent turns control to developer for final review and commit.
 
 ## ADR Conventions
@@ -116,22 +117,25 @@ A plan is a step-by-step todo list. File-level, not implementation details.
 
 ## Testing Conventions
 
-Test public contracts only. A contract is the behavior a module exposes to its callers.
+The gates are the tests. There is no unit test suite in this
+repository: the image is the unit, and the gates run against it.
 
-Follow the regression model. When something breaks, add a test so it never breaks again. Do not preemptively test.
-
-Do not test third-party libraries.
-
-Keep the test suite small. If nobody can tell what a test is testing, it should not exist.
-
-Fuzzing: add when a concrete need surfaces. Not preemptively.
-
-### Running Tests
-
-```bash
-make test              # unit tests
-make smoke             # the local QA gates against the built image
 ```
+make build            # the image
+make smoke            # the local QA gates against the built image
+make check-guest      # the brig guest requirements
+```
+
+The CI gates are named G1 to G10 and are listed in the README. The
+local acceptance list (the brig boot, a real chat, the persistence) is
+in `docs/operator-guide.md`.
+
+A gate that needs the registry, the launcher or the cluster is a CI
+gate or an acceptance step, not a local one. Do not fake it.
+
+Test the public contract: the image's entrypoint, its ports, its
+labels, its files. Follow the regression model: when something breaks,
+add a gate so it never breaks again. Do not preemptively add gates.
 
 ## Code Conventions
 
@@ -141,55 +145,32 @@ Minimal. Code should explain itself. Only write comments for:
 - Workarounds (with bug reference if known)
 - Non-obvious "why" that cannot be inferred from code and types
 
-### Imports
+### Shell
 
-Top-level only. No inline imports.
+Quote every expansion. Use `$(...)`, not backticks. Prefer `[[ ]]` over
+`[ ]`. Use `local` in every function. Fail loudly: a script that
+cannot do its job exits non-zero.
 
-```
-# Correct
-from pathlib import Path
-from myproject.core import Facade
+The entrypoint is the exception: it never fails because something is
+missing. It reports what is missing and carries on.
 
-def foo():
-    pass
-
-# Wrong
-def foo():
-    from myproject.core import Facade
-    pass
-```
-
-### Exceptions
-
-Use built-in exceptions only. No custom exception classes.
-
-### Error Handling
+### Errors
 
 Crash loudly by default. Only silently use defaults if developer explicitly approves.
 
 ### Naming
 
-Follow Python conventions: snake_case for functions and variables, PascalCase for classes. No abbreviations in public APIs.
-
-## Module Boundaries
-
-Keep modules cohesive and decoupled.
-
-Import direction must be one-way. If A imports B, B must not import A.
-
-Use a facade as the entry point to each module. Callers use the facade, not internal classes.
-
-Use abstract base classes (ABC) for extension points and plugins.
-
-Use Pydantic for data input.
+Shell functions and variables are lower_case_with_underscores. Files
+are kebab-case. No abbreviations in public names.
 
 ## Dependencies
 
-Developer approval is required before adding any new package.
+Developer approval is required before adding any new package to the
+image.
 
-The contract consumer (`genesis_pi`) is deliberately dependency-free: it
-runs on the standard library alone, inside the image, with no virtual
-environment of its own.
+The image carries no credential and no egress logic. The toolchain is
+consumed from the pinned `my-agent-skills` checkout at build time;
+nothing in this repository duplicates it.
 
 ## Docs
 
@@ -198,9 +179,10 @@ Agent proposes updates to architecture docs. Developer confirms.
 New architectural decisions: write a new ADR. Do not edit existing ADRs.
 
 - `docs/image-layout.md` — the prefixes, the environment contract, the
-  outer-layer invariants C1 to C12
-- `docs/provisioning-contract.md` — the contract the launcher satisfies
+  start-up algorithm, the brig guest requirements
 - `docs/front-door.md` — the front door, its environment, its seam
+- `docs/operator-guide.md` — the picture and how to use the image
+- `docs/brig-profile.example.yaml` — the profile that boots the image
 
 ## The Image
 
@@ -213,9 +195,9 @@ moves by a reviewed pull request, on its own.
 and builds the image. `make smoke` runs the local QA gates against the
 built image.
 
-The image carries no credential and no egress logic. The `my-agent-skills`
-toolchain is consumed from the pinned checkout at build time; nothing in
-this repository duplicates it.
+The image carries no credential and no model configuration. The
+`my-agent-skills` toolchain is consumed from the pinned checkout at
+build time; nothing in this repository duplicates it.
 
 ## Git Workflow
 
@@ -232,11 +214,12 @@ Commit message: one line, concise. No body.
 
 ```
 # Correct
-feat(core): add Facade.configs property
+feat(image): the brig guest image and its entrypoint
 
 # Wrong
-feat(core): added the Facade class with a configs property, which
-returns the resolved configuration object from the loader.
+feat(image): added the genesis-pi sandbox image, which carries pi, the
+pi-web front door and the my-agent-skills toolchain, and which the brig
+profile boots.
 ```
 
 Developer signs off before commit.

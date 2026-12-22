@@ -1,212 +1,368 @@
 #!/usr/bin/env bash
 #
-# The genesis-pi sandbox entrypoint.
+# The genesis-pi entrypoint: the one command brig runs in the guest.
 #
-#   1. resolve the profile home (relocate it when it is not writable)
-#   2. materialise the baked toolchain into $HOME/.pi/agent
-#   3. apply the launcher's provisioning contract
-#   4. exec the requested command (the front door by default)
+#   1. resolve the home (relocate it when it is not writable)
+#   2. materialise the baked toolchain into the home
+#   3. print the start-up report
+#   4. take the single-instance lock
+#   5. serve the front door
 #
-# The image's default command is "front-door": the front door is the
-# sandbox's canonical process, one long-running foreground server on the
-# documented port. Any other command runs after the same materialisation
-# and validation, so a debugging session gets the same profile.
+# brig boots the container with "sleep infinity" as the command, so the
+# image's CMD never runs. The entrypoint therefore serves whatever it
+# is given, unless the first argument names a known subcommand:
+#
+#   genesis-pi              serve the front door
+#   genesis-pi serve        serve the front door
+#   genesis-pi exec CMD...  run CMD after the same materialisation
+#   genesis-pi shell        run bash -l
+#   genesis-pi --version    print the image's version block and exit
+#   anything else           serve the front door, and say what was ignored
+#
+# Nothing in the image is required. A missing model configuration, a
+# missing setting, a missing credential: the container starts and the
+# report names what is missing.
 set -euo pipefail
 
 TOOLCHAIN_ROOT="${PI_TOOLCHAIN_ROOT:-/opt/pi-agent}"
 WEB_ROOT="${PI_WEB_ROOT:-/opt/pi-web}"
-PROFILE_HOME_FALLBACK="${PI_PROFILE_HOME:-/tmp/pi-home}"
-CONTRACT_ROOT="${PI_CONTRACT_ROOT:-$HOME/.pi/launcher}"
-PROVISION_REQUIRED="${PI_PROVISION_REQUIRED:-0}"
-# The contract's front door environment, while it is being applied. It
-# holds a secret, so it is removed as soon as it has been sourced, and
-# by a trap if the container dies in the meantime.
-CONTRACT_ENV_FILE=""
 
 # The entrypoint's own lines go to stderr: stdout belongs to the
 # command the container was asked to run.
-log() { printf '[entrypoint] %s\n' "$*" >&2; }
-warn() { printf '[entrypoint] WARNING: %s\n' "$*" >&2; }
-die() {
-  printf '[entrypoint] ERROR: %s\n' "$*" >&2
-  exit 1
+log() { printf '[genesis-pi] %s\n' "$*" >&2; }
+
+read_version() {
+  local file="$1"
+  local value=""
+  if [[ -f "$file" ]]; then
+    value="$(cat "$file" 2>/dev/null || true)"
+  fi
+  printf '%s' "${value:-unknown}"
 }
 
+IMAGE_VERSION="$(read_version "$TOOLCHAIN_ROOT/IMAGE_VERSION")"
+PI_VERSION="$(read_version "$TOOLCHAIN_ROOT/PI_VERSION")"
+PI_WEB_VERSION="$(read_version "$WEB_ROOT/VERSION")"
+TOOLCHAIN_REF="$(read_version "$TOOLCHAIN_ROOT/MY_AGENT_SKILLS_REF")"
+
+HOME_NOTE="writable"
+WORKSPACE=""
+WORKSPACE_SOURCE=""
+
 # --------------------------------------------------------------------------
-# 1. the profile home
+# 1. the home
 # --------------------------------------------------------------------------
-resolve_profile_home() {
+resolve_home() {
   local home="${HOME:-/home/pi}"
+  local fallback
+
   if [[ -d "$home" && -w "$home" ]]; then
     export HOME="$home"
+    HOME_NOTE="writable"
     return
   fi
-  mkdir -p "$PROFILE_HOME_FALLBACK" 2>/dev/null || true
-  if [[ ! -w "$PROFILE_HOME_FALLBACK" ]]; then
-    die "no writable profile home: $home is not writable and $PROFILE_HOME_FALLBACK is not writable either"
+
+  # The fallback is created here, by the runtime user, at run time. It
+  # is never baked: a baked fallback belongs to root and breaks every
+  # uid but zero.
+  fallback="${PI_PROFILE_HOME:-/tmp/genesis-pi-home-$(id -u)}"
+  mkdir -p "$fallback" 2>/dev/null || true
+  export HOME="$fallback"
+  HOME_NOTE="relocated from $home"
+  if [[ ! -w "$fallback" ]]; then
+    log "ERROR: no writable home: $home is not writable and $fallback is not writable either"
+  else
+    log "home: relocated to $fallback ($home is not writable)"
   fi
-  export HOME="$PROFILE_HOME_FALLBACK"
-  warn "profile home relocated to $HOME (the previous home was not writable)"
+}
+
+# Everything that depends on the home is computed here, once, after the
+# home is resolved, and exported. Nothing else in the image reads a
+# home.
+export_home_environment() {
+  export PI_CODING_AGENT_DIR="$HOME/.pi/agent"
+  export XDG_CONFIG_HOME="$HOME/.config"
+  export PATH="$HOME/.local/bin:$TOOLCHAIN_ROOT/bin:/usr/local/bin:/usr/local/sbin:/usr/sbin:/usr/bin:/sbin:/bin"
+  mkdir -p "$XDG_CONFIG_HOME" "$HOME/.local/bin" 2>/dev/null || true
 }
 
 # --------------------------------------------------------------------------
 # 2. the toolchain
 # --------------------------------------------------------------------------
+install_managed_file() {
+  local source="$1" target="$2" refresh="$3"
+  if [[ -e "$target" ]]; then
+    if [[ "$refresh" != "1" ]]; then
+      return 0
+    fi
+    rm -rf "$target"
+    cp -a "$source" "$target"
+    log "refreshed $target"
+    return 0
+  fi
+  cp -a "$source" "$target"
+  log "materialised $target"
+}
+
+install_managed_dir() {
+  local source="$1" target="$2" refresh="$3"
+  if [[ -e "$target" ]]; then
+    if [[ "$refresh" != "1" ]]; then
+      return 0
+    fi
+    rm -rf "$target"
+    cp -a "$source" "$target"
+    log "refreshed $target"
+    return 0
+  fi
+  mkdir -p "$(dirname "$target")"
+  cp -a "$source" "$target"
+  log "materialised $target"
+}
+
 materialise_toolchain() {
   local staged="$TOOLCHAIN_ROOT/home"
-  local agent_dir="$HOME/.pi/agent"
+  local agent_dir="$PI_CODING_AGENT_DIR"
+  local stamp_file="$agent_dir/.genesis-pi-toolchain-ref"
+  local stamp="" refresh="0"
   local name source target
 
-  mkdir -p "$agent_dir" "$HOME/.agents/skills"
+  mkdir -p "$agent_dir" "$HOME/.agents/skills" 2>/dev/null || true
 
-  for name in settings.json models.json PERSONA.md PROFILE.md WORKSPACE.md optin-catalog.json external-clis.yaml; do
+  # A version stamp: when the image's toolchain pin moved, the managed
+  # files are refreshed. Anything the user created is left alone.
+  if [[ -f "$stamp_file" ]]; then
+    stamp="$(cat "$stamp_file" 2>/dev/null || true)"
+    if [[ "$stamp" != "$TOOLCHAIN_REF" ]]; then
+      refresh="1"
+      log "toolchain: the image's toolchain changed ($stamp -> $TOOLCHAIN_REF), the managed files are refreshed"
+    fi
+  fi
+
+  # The default files.
+  for name in settings.json PERSONA.md PROFILE.md WORKSPACE.md optin-catalog.json external-clis.yaml; do
     source="$staged/.pi/agent/$name"
     target="$agent_dir/$name"
-    [[ -f "$source" ]] || continue
-    [[ -e "$target" ]] && continue
-    cp -a "$source" "$target"
-    log "materialised $target"
+    if [[ -f "$source" ]]; then
+      install_managed_file "$source" "$target" "$refresh"
+    fi
   done
 
-  for name in extensions lib; do
-    source="$staged/.pi/agent/$name"
-    target="$agent_dir/$name"
-    [[ -d "$source" ]] || continue
-    [[ -e "$target" ]] && continue
-    cp -a "$source" "$target"
-    log "materialised $target"
-  done
+  # The shared libraries.
+  source="$staged/.pi/agent/lib"
+  target="$agent_dir/lib"
+  if [[ -d "$source" ]]; then
+    install_managed_dir "$source" "$target" "$refresh"
+  fi
 
+  # The extensions, one by one, so a user's own extension survives.
+  if [[ -d "$staged/.pi/agent/extensions" ]]; then
+    for source in "$staged/.pi/agent/extensions"/*/; do
+      [[ -d "$source" ]] || continue
+      name="$(basename "$source")"
+      target="$agent_dir/extensions/$name"
+      install_managed_dir "${source%/}" "$target" "$refresh"
+    done
+  fi
+
+  # The skills, one by one, for the same reason.
   if [[ -d "$staged/.agents/skills" ]]; then
     for source in "$staged/.agents/skills"/*/; do
       [[ -d "$source" ]] || continue
       name="$(basename "$source")"
       target="$HOME/.agents/skills/$name"
-      [[ -e "$target" ]] && continue
-      cp -a "$source" "$target"
+      install_managed_dir "${source%/}" "$target" "$refresh"
     done
-    log "materialised the skills into $HOME/.agents/skills"
   fi
+
+  printf '%s\n' "$TOOLCHAIN_REF" > "$stamp_file" 2>/dev/null || true
 }
 
 # --------------------------------------------------------------------------
-# 3. the provisioning contract
+# 3. the workspace
 # --------------------------------------------------------------------------
-manifest_workspace() {
-  local manifest="$1"
-  [[ -f "$manifest" ]] || return 0
-  python3 - "$manifest" <<'PY' 2>/dev/null || true
-import json
-import sys
-
-try:
-    with open(sys.argv[1], encoding="utf-8") as handle:
-        data = json.load(handle)
-except Exception:
-    raise SystemExit(0)
-if not isinstance(data, dict):
-    raise SystemExit(0)
-workspace = data.get("workspace")
-if isinstance(workspace, str) and workspace.startswith("/"):
-    print(workspace)
-PY
+resolve_workspace() {
+  if [[ -n "${BRIG_PROJECT:-}" ]]; then
+    if [[ -d "$BRIG_PROJECT" ]]; then
+      WORKSPACE="$BRIG_PROJECT"
+      WORKSPACE_SOURCE="BRIG_PROJECT"
+      return
+    fi
+    log "workspace: BRIG_PROJECT names $BRIG_PROJECT, which is not a directory; falling back"
+  fi
+  if [[ -d /work ]]; then
+    WORKSPACE="/work"
+    WORKSPACE_SOURCE="the default"
+    return
+  fi
+  WORKSPACE="$PWD"
+  WORKSPACE_SOURCE="the working directory"
 }
 
-apply_contract() {
-  local workspace="$1"
+# --------------------------------------------------------------------------
+# 4. the start-up report
+# --------------------------------------------------------------------------
+count_entries() {
+  local dir="$1"
+  local count=0
+  if [[ -d "$dir" ]]; then
+    while IFS= read -r _; do
+      count=$((count + 1))
+    done < <(find "$dir" -mindepth 1 -maxdepth 1 -type d 2>/dev/null)
+  fi
+  printf '%s' "$count"
+}
 
-  if [[ -n "$CONTRACT_ROOT" && -d "$CONTRACT_ROOT" ]]; then
-    CONTRACT_ENV_FILE="$(mktemp "${TMPDIR:-/tmp}/pi-frontdoor-env.XXXXXX")"
-    chmod 600 "$CONTRACT_ENV_FILE"
-    # The env file holds the front door's password. A container killed
-    # in this window must not leave it in the writable layer.
-    trap 'rm -f "$CONTRACT_ENV_FILE"' EXIT INT TERM
-    if ! pi-provision apply \
-      --contract-root "$CONTRACT_ROOT" \
-      --workspace "$workspace" \
-      --env-file "$CONTRACT_ENV_FILE"; then
-      die "the provisioning contract is invalid; refusing to serve"
-    fi
-    if [[ -s "$CONTRACT_ENV_FILE" ]]; then
-      set -a
-      # shellcheck disable=SC1090
-      . "$CONTRACT_ENV_FILE"
-      set +a
-      log "front door environment applied from the contract"
-    fi
-    rm -f "$CONTRACT_ENV_FILE"
-    CONTRACT_ENV_FILE=""
-    trap - EXIT INT TERM
+print_report() {
+  local mode="$1"
+  local agent_dir="$PI_CODING_AGENT_DIR"
+  local extensions skills profile_items
+
+  extensions="$(count_entries "$agent_dir/extensions")"
+  skills="$(count_entries "$HOME/.agents/skills")"
+
+  profile_items="$extensions extensions, $skills skills"
+  if [[ -f "$agent_dir/settings.json" ]]; then
+    profile_items="$profile_items, settings.json"
+  fi
+
+  log "image: genesis-pi $IMAGE_VERSION (toolchain $TOOLCHAIN_REF, pi $PI_VERSION, pi-web $PI_WEB_VERSION)"
+  log "home: $HOME ($HOME_NOTE)"
+  log "profile: $agent_dir ($profile_items)"
+  log "workspace: $WORKSPACE ($WORKSPACE_SOURCE)"
+
+  if [[ -f "$agent_dir/models.json" ]]; then
+    log "models: $agent_dir/models.json"
   else
-    if [[ "$PROVISION_REQUIRED" == "1" ]]; then
-      die "no provisioning contract at $CONTRACT_ROOT and PI_PROVISION_REQUIRED=1"
-    fi
-    warn "no provisioning contract at $CONTRACT_ROOT; starting in development mode"
+    log "models: none at $agent_dir/models.json (the agent has no model configured)"
+  fi
+
+  if [[ -n "${PI_WEB_PASSWORD:-}" ]]; then
+    log "auth: PI_WEB_PASSWORD is set"
+  else
+    log "auth: no PI_WEB_PASSWORD (anyone who can reach the published port reaches the agent)"
+  fi
+
+  if [[ "$mode" == "serve" ]]; then
+    log "serving: http://${PI_WEB_HOSTNAME:-0.0.0.0}:${PORT:-30141}"
   fi
 }
 
+print_version() {
+  printf 'genesis-pi %s\n' "$IMAGE_VERSION"
+  printf '  toolchain %s\n' "$TOOLCHAIN_REF"
+  printf '  pi         %s\n' "$PI_VERSION"
+  printf '  pi-web     %s\n' "$PI_WEB_VERSION"
+}
+
 # --------------------------------------------------------------------------
-# 4. the front door
+# 5. the single-instance guard
+# --------------------------------------------------------------------------
+# The entrypoint is both the image's ENTRYPOINT and the profile's
+# binary:. Under an attached brig run, both can happen. Two front doors
+# on one port is a failure, so the second instance exits.
+acquire_lock() {
+  local lock_file="$HOME/.pi/genesis-pi.lock"
+  mkdir -p "$HOME/.pi" 2>/dev/null || true
+  if ! exec 9>"$lock_file"; then
+    log "WARNING: the single-instance lock could not be taken ($lock_file is not writable)"
+    return 0
+  fi
+  if flock -n 9; then
+    return 0
+  fi
+  log "another genesis-pi instance already serves this profile; nothing to do"
+  exit 0
+}
+
+# --------------------------------------------------------------------------
+# 6. the front door
 # --------------------------------------------------------------------------
 link_default_cwd() {
   local workspace="$1"
   local link="$HOME/pi-cwd"
-  [[ "${PI_LINK_DEFAULT_CWD:-1}" == "1" ]] || return 0
-  [[ -n "$workspace" && -d "$workspace" ]] || return 0
-  [[ -e "$link" || -L "$link" ]] && return 0
+  if [[ "${PI_LINK_DEFAULT_CWD:-1}" != "1" ]]; then
+    return 0
+  fi
+  if [[ -z "$workspace" || ! -d "$workspace" ]]; then
+    return 0
+  fi
+  if [[ -e "$link" || -L "$link" ]]; then
+    return 0
+  fi
   ln -s "$workspace" "$link" 2>/dev/null || true
 }
 
-start_front_door() {
-  local workspace="$1"
-  shift || true
-
+serve() {
   export PORT="${PORT:-30141}"
   export PI_WEB_HOSTNAME="${PI_WEB_HOSTNAME:-0.0.0.0}"
   export PI_WEB_NO_OPEN="${PI_WEB_NO_OPEN:-1}"
   export PI_WEB_SKIP_VERSION_CHECK="${PI_WEB_SKIP_VERSION_CHECK:-1}"
   export PI_WEB_IDLE_TIMEOUT_MS="${PI_WEB_IDLE_TIMEOUT_MS:-0}"
-  export PI_CODING_AGENT_DIR="${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}"
   export PI_OFFLINE="${PI_OFFLINE:-1}"
   export PI_SKIP_VERSION_CHECK="${PI_SKIP_VERSION_CHECK:-1}"
   export PI_TELEMETRY="${PI_TELEMETRY:-0}"
-  export XDG_CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
-  mkdir -p "$XDG_CONFIG_HOME"
 
-  link_default_cwd "$workspace"
-  if [[ -n "$workspace" && -d "$workspace" ]]; then
-    cd "$workspace" || true
+  link_default_cwd "$WORKSPACE"
+  if [[ -n "$WORKSPACE" && -d "$WORKSPACE" ]]; then
+    cd "$WORKSPACE" || true
   fi
 
-  log "starting the front door on $PI_WEB_HOSTNAME:$PORT"
-  exec node "$WEB_ROOT/bin/pi-web.js" "$@"
+  # exec: the front door is the process the sandbox holds, so SIGTERM
+  # from brig reaches it directly.
+  exec node "$WEB_ROOT/bin/pi-web.js"
 }
 
 # --------------------------------------------------------------------------
 # run
 # --------------------------------------------------------------------------
-resolve_profile_home
-materialise_toolchain
+main() {
+  case "${1:-}" in
+  --version | version)
+    # The version block needs nothing from the machine: no home, no
+    # profile, no materialisation.
+    print_version
+    exit 0
+    ;;
+  esac
 
-WORKSPACE="${PI_WORKSPACE:-}"
-if [[ -z "$WORKSPACE" ]]; then
-  WORKSPACE="$(manifest_workspace "$CONTRACT_ROOT/manifest.json")"
-fi
-[[ -n "$WORKSPACE" ]] || WORKSPACE="$PWD"
-log "workspace: $WORKSPACE"
+  resolve_home
+  export_home_environment
+  materialise_toolchain
+  resolve_workspace
 
-apply_contract "$WORKSPACE"
+  case "${1:-}" in
+  serve)
+    print_report serve
+    acquire_lock
+    serve
+    ;;
+  exec)
+    shift
+    if [[ $# -eq 0 ]]; then
+      log "ERROR: exec needs a command"
+      exit 2
+    fi
+    print_report exec
+    exec "$@"
+    ;;
+  shell)
+    print_report shell
+    exec bash -l
+    ;;
+  "")
+    print_report serve
+    acquire_lock
+    serve
+    ;;
+  *)
+    # brig's keep-alive arrives here. The image serves anyway.
+    log "ignoring the command '$*'; serving the front door instead"
+    print_report serve
+    acquire_lock
+    serve
+    ;;
+  esac
+}
 
-if [[ $# -eq 0 ]]; then
-  set -- front-door
-fi
-
-case "$1" in
-front-door)
-  shift
-  start_front_door "$WORKSPACE" "$@"
-  ;;
-*)
-  exec "$@"
-  ;;
-esac
+main "$@"

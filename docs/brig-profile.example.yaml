@@ -1,0 +1,42 @@
+# The brig profile for the genesis-pi sandbox.
+#
+# Import it with:
+#   brig agent import docs/brig-profile.example.yaml
+# and look at it with:
+#   brig plan genesis-pi
+#
+# Every line is explained in docs/operator-guide.md.
+
+name: genesis-pi
+desc: the pi agent sandbox (pi + pi-web + the my-agent-skills toolchain)
+image: ghcr.io/genesis-scaffolding/genesis-pi:latest
+
+# The last element of the guest home is the guest account brig runs the
+# sandbox as. It has to be the image's own user: the image runs as pi
+# (uid 1000) with the home /home/pi.
+guestHome: /home/pi
+
+kind: agent
+
+# The one command that starts the service. The absolute path does not
+# depend on the exec's PATH. It is also the image's ENTRYPOINT, so a
+# detached run starts it too.
+binary: /usr/local/bin/genesis-pi
+
+# A plain OCI image: brig supplies the kernel.
+genericBoot: true
+
+mem: 4096
+cpus: 4
+
+# The agent needs the model gateway. `isolated` with an egress policy
+# works too; `offline` gives a sandbox with no model.
+network: shared
+
+env:
+  # The front door's password. The operator's choice, never baked into
+  # the image.
+  - name: PI_WEB_PASSWORD
+    ref: env.PI_WEB_PASSWORD
+
+headless: true

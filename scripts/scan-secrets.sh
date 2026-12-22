@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# The C5 gate: no secret in the image.
+# The G5 gate: no secret in the image.
 #
 #   scripts/scan-secrets.sh IMAGE
 #
@@ -51,11 +51,24 @@ else
   pass "the image environment carries no front door password"
 fi
 
-# 3. No credential-looking text in the trees the image owns.
+# 3. No baked model configuration. The image ships no model: whoever
+# provisions the sandbox writes it into the guest home.
+baked_models="$(docker run --rm --network none --entrypoint bash "$IMAGE" -c '
+  find / -xdev -type f -name "models.json" \
+    -not -path "/proc/*" -not -path "/sys/*" 2>/dev/null | head -n 20
+' 2>/dev/null)"
+if [[ -n "$baked_models" ]]; then
+  fail "the image carries a baked model configuration:"
+  info "$baked_models"
+else
+  pass "no baked model configuration in the image"
+fi
+
+# 4. No credential-looking text in the trees the image owns.
 secret_text="$(docker run --rm --network none --entrypoint bash "$IMAGE" -c '
   grep -rIl --exclude-dir=node_modules --exclude-dir=.next \
     -e "PI_WEB_PASSWORD=" -e "GENESIS_API_KEY" -e "sk-ant-" \
-    /opt/pi-agent/home /home /etc /root 2>/dev/null | head -n 20
+    /opt/pi-agent/home /opt/pi-agent/entrypoint.sh /home /etc 2>/dev/null | head -n 20
 ' 2>/dev/null)"
 if [[ -n "$secret_text" ]]; then
   fail "the image contains credential-looking text:"
@@ -64,7 +77,7 @@ else
   pass "no credential-looking text in the image"
 fi
 
-# 4. Nothing secret in the build history.
+# 5. Nothing secret in the build history.
 if docker history --no-trunc "$IMAGE" 2>/dev/null | grep -qiE "PI_WEB_PASSWORD=|sk-ant-|auth\.json"; then
   fail "the build history mentions a secret"
 else

@@ -99,7 +99,7 @@ the sandbox boots.
 | What | Where it lives in the guest | Who writes it |
 |---|---|---|
 | `models.json` (pi's provider configuration) | `$HOME/.pi/agent/models.json` | the launcher, into the guest home |
-| pi's `settings.json` | `$HOME/.pi/agent/settings.json` | the launcher, or the image's default when it is absent |
+| pi's `settings.json` | `$HOME/.pi/agent/settings.json` | the launcher, or the image's default when it is absent. After a toolchain pin bump the image's default wins: see §11. |
 | pi's `auth.json` (the provider key) | `$HOME/.pi/agent/auth.json` | the launcher, the operator, or the front door's Models panel |
 | the CLI credential files (`gac-tokens.json`, `genesis-tokens.json`, `gmail-config.json`, `gmail-tokens.json`, `ntfy-config.yaml`, `web-config.json`) | `<workspace>/.pi/` | the launcher, into the workspace |
 | the front door's password and allowed hosts | the process environment | the profile's `env:` block |
@@ -159,7 +159,33 @@ brig network publish 30141      # publish a port
 brig network unpublish 30141
 ```
 
-## 9. When it does not start
+## 9. The local acceptance list
+
+The list an operator walks through on the box that runs brig. **L1 runs
+anywhere**: it is the build and the gates, and it is what CI runs. L2 to
+L12 need brig, so they run on the fleet's Linux box.
+
+| # | Step | How it passes |
+|---|---|---|
+| L1 | the local build and the local gates | `make build` and `make smoke` pass, and the local context is the CI context |
+| L2 | brig's own guest check | brig's `script/check-guest-image.sh <image> genesis-pi` exits 0 against the real image under our profile |
+| L3 | the profile | `brig agent import docs/brig-profile.example.yaml`, then `brig plan genesis-pi` shows the expected image, guest home, ports and memory |
+| L4 | the boot | `brig run -d genesis-pi@<session> <workspace> --publish 30141` returns, `brig ls` shows the sandbox up, the published port answers, and `brig logs` shows the start-up report |
+| L5 | the materialisation | `brig sh` shows the 5 extensions and the 18 skills in the guest home, the settings file with the opt-in exclusions, and the shims on the `PATH` |
+| L6 | the user's own CLI | a script written to `~/.local/bin` runs from the workspace and from a second project directory, and is still there after a stop and a start |
+| L7 | the user's own extension | an extension dropped into `~/.pi/agent/extensions/` is discovered by pi and loads without error |
+| L8 | the workspace | the host's workspace content is visible in the guest, and a file written in the guest lands on the host |
+| L9 | the unprovisioned start | with nothing provisioned, the sandbox comes up and the report names the missing pieces; after a `models.json` is dropped into the guest home and the sandbox restarts, the model is there |
+| L10 | the persistence | a stop and a start keep the sessions, the user's files and the provisioned configuration |
+| L11 | a real chat | with a provisioned `models.json` and the cluster reachable, a message in the front door gets an answer |
+| L12 | the size | the image is within the G9 budget: 2.5 GB uncompressed, 600 MB compressed |
+
+The gates cover what docker can see (G2 to G10 in `scripts/smoke.sh`).
+The list covers what only brig can show: that the sandbox boots, that
+the guest account matches the image's user, that the workspace lands
+where brig says it lands, and that the published port answers.
+
+## 10. When it does not start
 
 The start-up report is printed on every start, before the front door
 starts. It names what was found and what is missing.
@@ -186,7 +212,7 @@ The three common cases:
 `BRIG_PROJECT`: no project was mounted, and the sandbox works in
 `/work`.
 
-## 10. Upgrades
+## 11. Upgrades
 
 The guest home persists, so a new image reaches a running sandbox on
 the next start. The toolchain is refreshed when the image's toolchain
@@ -198,7 +224,7 @@ To roll back, start the sandbox on the previous image (by digest, or
 by the previous `sha-<short>` tag). The profile's toolchain stamp is
 older than the image's, so the managed files are refreshed back.
 
-## 11. The security posture
+## 12. The security posture
 
 The image holds no credential and no model configuration. The front
 door binds `0.0.0.0` inside the sandbox, and brig publishes it on

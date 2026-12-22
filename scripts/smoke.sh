@@ -15,6 +15,7 @@
 #   G8  the brig guest requirements
 #   G9  the size budget
 #   G10 the unprovisioned start
+#   G11 the toolchain refresh
 #
 # G1 (the build and the push) and G7 (the signature) need the
 # registry: they are CI gates. The brig boot is a local acceptance
@@ -35,8 +36,8 @@ fail() {
 info() { printf '      %s\n' "$*"; }
 
 cleanup() {
-  docker rm -f pi-smoke pi-unprovisioned pi-unprovisioned-again pi-foreign >/dev/null 2>&1 || true
-  docker volume rm -f pi-g10-home pi-g10-foreign-home >/dev/null 2>&1 || true
+  docker rm -f pi-smoke pi-unprovisioned pi-unprovisioned-again pi-foreign pi-refresh >/dev/null 2>&1 || true
+  docker volume rm -f pi-g10-home pi-g10-foreign-home pi-g11-home >/dev/null 2>&1 || true
   rm -rf "$WORKDIR"
 }
 trap cleanup EXIT
@@ -367,6 +368,72 @@ if docker exec pi-unprovisioned-again bash -c 'command -v mine' >/dev/null 2>&1;
   pass "G10 the user's own CLI is on the PATH"
 else
   fail "G10 the user's own CLI is not on the PATH"
+fi
+
+# --------------------------------------------------------------------------
+# G11: the toolchain refresh
+# --------------------------------------------------------------------------
+# The image's toolchain pin moved: the managed files are refreshed and
+# the files the user created are not.
+printf '\n== G11  the toolchain refresh ==\n'
+docker rm -f pi-refresh >/dev/null 2>&1 || true
+docker volume rm -f pi-g11-home >/dev/null 2>&1 || true
+docker volume create pi-g11-home >/dev/null 2>&1
+
+docker run -d --name pi-refresh --network none \
+  -v pi-g11-home:/home/pi "$IMAGE" >/dev/null 2>&1
+if wait_for_front_door pi-refresh 90; then
+  pass "G11 the first start materialises the profile"
+else
+  fail "G11 the first start does not come up"
+  docker logs pi-refresh 2>&1 | tail -n 20 | sed 's/^/      /'
+fi
+
+# A stale stamp and a tampered managed file: as if the image's toolchain
+# pin had moved under the sandbox's feet. The user's own extension is
+# not a managed file and has to survive.
+docker exec pi-refresh bash -c '
+  printf "tampered by the gate\n" > "$HOME/.pi/agent/PROFILE.md"
+  printf "0000000\n" > "$HOME/.pi/agent/.genesis-pi-toolchain-ref"
+  mkdir -p "$HOME/.pi/agent/extensions/mine"
+  printf "export const mine = true\n" > "$HOME/.pi/agent/extensions/mine/index.ts"
+' >/dev/null 2>&1
+
+docker rm -f pi-refresh >/dev/null 2>&1 || true
+docker run -d --name pi-refresh --network none \
+  -v pi-g11-home:/home/pi "$IMAGE" >/dev/null 2>&1
+if wait_for_front_door pi-refresh 90; then
+  pass "G11 the second start comes up"
+else
+  fail "G11 the second start does not come up"
+  docker logs pi-refresh 2>&1 | tail -n 20 | sed 's/^/      /'
+fi
+
+refresh_log="$(docker logs pi-refresh 2>&1)"
+if printf '%s\n' "$refresh_log" | grep -q "the image's toolchain changed (0000000 -> "; then
+  pass "G11 the report names the toolchain change"
+else
+  fail "G11 the report does not name the toolchain change"
+  printf '%s\n' "$refresh_log" | grep '\[genesis-pi\]' | head -n 10 | sed 's/^/      /'
+fi
+
+if docker exec pi-refresh bash -c 'grep -q "tampered by the gate" "$HOME/.pi/agent/PROFILE.md"' >/dev/null 2>&1; then
+  fail "G11 the tampered managed file was not refreshed"
+else
+  pass "G11 the tampered managed file was refreshed"
+fi
+
+stamp="$(docker exec pi-refresh bash -c 'cat "$HOME/.pi/agent/.genesis-pi-toolchain-ref"' 2>/dev/null | tr -d '[:space:]')"
+if [[ -n "${MY_AGENT_SKILLS_REF:-}" && "$stamp" == "$MY_AGENT_SKILLS_REF" ]]; then
+  pass "G11 the version stamp names the image's toolchain pin"
+else
+  fail "G11 the version stamp is ${stamp:-?}, the pin is ${MY_AGENT_SKILLS_REF:-?}"
+fi
+
+if docker exec pi-refresh bash -c 'test -f "$HOME/.pi/agent/extensions/mine/index.ts"' >/dev/null 2>&1; then
+  pass "G11 the user's own extension survived the refresh"
+else
+  fail "G11 the user's own extension did not survive the refresh"
 fi
 
 printf '\n'

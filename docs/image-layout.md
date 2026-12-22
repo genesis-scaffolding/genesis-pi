@@ -23,6 +23,8 @@ who provisions the sandbox.
 │   │                              PERSONA.md, PROFILE.md, WORKSPACE.md,
 │   │                              optin-catalog.json, external-clis.yaml
 │   └── .agents/skills/            the skills
+├── my-agent-skills/               the pinned toolchain checkout (the source
+│                                  the build installed from, about 4 MB)
 ├── uv/python/                     the uv-managed CPython
 ├── uv/tools/                      the my-extensions tool venv
 ├── ms-playwright/                 chromium (optional, INSTALL_CHROMIUM=1)
@@ -30,6 +32,7 @@ who provisions the sandbox.
 ├── network-manifest.json          the network-capable binaries
 ├── IMAGE_VERSION                  the image's version
 ├── PI_VERSION                     the pinned pi version
+├── PORT                           the front door's port (FRONTDOOR_PORT)
 ├── MY_AGENT_SKILLS_REF            the pinned toolchain commit
 
 /opt/pi-web/                        the front door prefix (read-only at runtime)
@@ -49,6 +52,14 @@ who provisions the sandbox.
 is the source the entrypoint copies from, and it stays in the image so
 the copy has a stable, read-only origin.
 
+`/opt/pi-web/.next` is writable by the runtime user on purpose:
+pi-web rewrites its `prerender-manifest.json` at every launch, to
+replace the preview-mode secrets baked into the published tarball.
+Without that rewrite the published values stay valid and could bypass
+pi-web's password gate. Everything else under `/opt/pi-web` stays
+read-only. No privilege boundary is crossed: the agent runs as the
+same uid.
+
 ## The environment contract
 
 Set by the image, overridable by the operator's profile.
@@ -65,12 +76,16 @@ PLAYWRIGHT_BROWSERS_PATH=/opt/pi-agent/ms-playwright
 PI_OFFLINE=1
 PI_SKIP_VERSION_CHECK=1
 PI_TELEMETRY=0
-PORT=30141
+PORT=30141                          the FRONTDOOR_PORT pin, as a build argument
 PI_WEB_HOSTNAME=0.0.0.0
 PI_WEB_NO_OPEN=1
 PI_WEB_SKIP_VERSION_CHECK=1
 PI_WEB_IDLE_TIMEOUT_MS=0           a sandbox never idles itself out
 ```
+
+`FRONTDOOR_PORT` in `versions.env` is the one source for the port: the
+build argument sets `ENV PORT`, `EXPOSE` and `/opt/pi-agent/PORT`,
+which is the entrypoint's fallback.
 
 `/home/pi/.local/bin` is on the image's `PATH` because the user's own
 CLIs live there, and every process in the guest has to find them: the
@@ -162,7 +177,7 @@ passes. The image owes brig:
 |---|---|
 | A single, documented command that starts the service | `/usr/local/bin/genesis-pi`, on the `PATH`, the image's `ENTRYPOINT`, and the profile's `binary:` |
 | The service starts without an exec from brig | the entrypoint serves the front door whatever the arguments are |
-| A documented listening port | `30141`, `EXPOSE 30141`, `PORT=30141`, `PI_WEB_HOSTNAME=0.0.0.0` |
+| A documented listening port | `30141` (`FRONTDOOR_PORT`): `EXPOSE 30141`, `PORT=30141`, `PI_WEB_HOSTNAME=0.0.0.0` |
 | A documented readiness signal | the front door answers `GET /` with a status below 500 |
 | The guest account | `pi`, uid 1000, home `/home/pi`, the image's `USER` |
 | A writable home | the guest home is a host directory owned by uid 1000; the entrypoint relocates and says so when it is not writable |

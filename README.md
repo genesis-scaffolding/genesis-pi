@@ -31,7 +31,10 @@ it is given.
 
 ## Pull and run
 
+The image is private. Log in to GHCR first:
+
 ```bash
+echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
 docker pull ghcr.io/genesis-scaffolding/genesis-pi:latest
 
 # the front door on http://127.0.0.1:30141
@@ -134,6 +137,7 @@ CI runs against docker alone:
 | G8 | the brig guest requirements |
 | G9 | the size budget |
 | G10 | the unprovisioned start |
+| G11 | the toolchain refresh: the managed files are refreshed when the image's toolchain pin moved, and the user's own files are not |
 
 The brig boot itself is a local acceptance step on the box that runs
 brig: brig is not installable in the CI runner. The list is in

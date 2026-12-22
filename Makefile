@@ -39,6 +39,7 @@ build: build-context  ## Build the image locally (reads versions.env for the pin
 		--build-arg IMAGE_VERSION="$$IMAGE_VERSION" \
 		--build-arg IMAGE_REVISION="$$(git rev-parse --short HEAD 2>/dev/null || echo unknown)" \
 		--build-arg IMAGE_SOURCE="$(IMAGE_SOURCE)" \
+		--build-arg FRONTDOOR_PORT="$$FRONTDOOR_PORT" \
 		--build-arg INSTALL_CHROMIUM="$(if $(INSTALL_CHROMIUM),$(INSTALL_CHROMIUM),0)" \
 		-t genesis-pi:local \
 		-f .build-context/Dockerfile \
@@ -50,8 +51,9 @@ smoke:  ## Run the local QA gates against genesis-pi:local
 check-guest:  ## Check the brig guest requirements against genesis-pi:local
 	bash scripts/check-guest-image.sh genesis-pi:local
 
-run:  ## Run the image locally (the front door on :30141)
-	docker run --rm -p 30141:30141 genesis-pi:local
+run:  ## Run the image locally (the front door on the pinned port)
+	@set -a; . ./versions.env; set +a; \
+	docker run --rm -p "$$FRONTDOOR_PORT:$$FRONTDOOR_PORT" genesis-pi:local
 
 # -----------------------------------------------------------------------------
 # Utility

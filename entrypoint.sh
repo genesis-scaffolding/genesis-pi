@@ -44,6 +44,12 @@ IMAGE_VERSION="$(read_version "$TOOLCHAIN_ROOT/IMAGE_VERSION")"
 PI_VERSION="$(read_version "$TOOLCHAIN_ROOT/PI_VERSION")"
 PI_WEB_VERSION="$(read_version "$WEB_ROOT/VERSION")"
 TOOLCHAIN_REF="$(read_version "$TOOLCHAIN_ROOT/MY_AGENT_SKILLS_REF")"
+PORT_PIN="$(read_version "$TOOLCHAIN_ROOT/PORT")"
+if [[ "$PORT_PIN" == "unknown" ]]; then
+  # The port is baked into the image from FRONTDOOR_PORT. The literal is
+  # the last resort, for an entrypoint run outside the image.
+  PORT_PIN="30141"
+fi
 
 HOME_NOTE="writable"
 WORKSPACE=""
@@ -244,7 +250,7 @@ print_report() {
   fi
 
   if [[ "$mode" == "serve" ]]; then
-    log "serving: http://${PI_WEB_HOSTNAME:-0.0.0.0}:${PORT:-30141}"
+    log "serving: http://${PI_WEB_HOSTNAME:-0.0.0.0}:${PORT:-$PORT_PIN}"
   fi
 }
 
@@ -294,7 +300,7 @@ link_default_cwd() {
 }
 
 serve() {
-  export PORT="${PORT:-30141}"
+  export PORT="${PORT:-$PORT_PIN}"
   export PI_WEB_HOSTNAME="${PI_WEB_HOSTNAME:-0.0.0.0}"
   export PI_WEB_NO_OPEN="${PI_WEB_NO_OPEN:-1}"
   export PI_WEB_SKIP_VERSION_CHECK="${PI_WEB_SKIP_VERSION_CHECK:-1}"

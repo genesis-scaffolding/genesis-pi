@@ -77,6 +77,7 @@ jobs:
             echo "toolchain_ref=$MY_AGENT_SKILLS_REF"
             echo "toolchain_repo=$MY_AGENT_SKILLS_REPO"
             echo "image_version=$IMAGE_VERSION"
+            echo "frontdoor_port=$FRONTDOOR_PORT"
           } >> "$GITHUB_OUTPUT"
 
       - name: Checkout the pinned toolchain
@@ -143,6 +144,7 @@ jobs:
             IMAGE_VERSION=${{ steps.pins.outputs.image_version }}
             IMAGE_REVISION=${{ github.sha }}
             IMAGE_SOURCE=${{ github.server_url }}/${{ github.repository }}
+            FRONTDOOR_PORT=${{ steps.pins.outputs.frontdoor_port }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
@@ -184,6 +186,7 @@ jobs:
             IMAGE_VERSION=${{ steps.pins.outputs.image_version }}
             IMAGE_REVISION=${{ github.sha }}
             IMAGE_SOURCE=${{ github.server_url }}/${{ github.repository }}
+            FRONTDOOR_PORT=${{ steps.pins.outputs.frontdoor_port }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
@@ -304,16 +307,27 @@ jobs:
         with:
           path: genesis-pi
 
+      # The image is private: the pull and the cosign verify below both
+      # read it from the registry, so the job has to be logged in.
+      - name: Login to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
       # One name for the reference under test, so no step can pick up
       # the untagged workflow-level IMAGE by accident.
+      # --short=7 matches the fixed 7-character short SHA that
+      # docker/metadata-action writes into the sha- tag.
       - name: Pull the image
         run: |
           set -euo pipefail
-          short="$(git -C genesis-pi rev-parse --short HEAD)"
+          short="$(git -C genesis-pi rev-parse --short=7 HEAD)"
           echo "IMAGE_REF=$IMAGE:sha-$short" >> "$GITHUB_ENV"
           docker pull "$IMAGE:sha-$short"
 
-      - name: The local QA gates (G2 to G10)
+      - name: The local QA gates (G2 to G11)
         run: |
           set -euo pipefail
           bash genesis-pi/scripts/smoke.sh "$IMAGE_REF"

@@ -6,7 +6,7 @@
       "port": 30141,
       "protocol": "tcp",
       "owner": "the front door (pi-web)",
-      "note": "The sandbox's one port. The image binds 0.0.0.0 inside the guest; brig publishes it on 127.0.0.1 on the host unless the operator says otherwise."
+      "note": "The sandbox's one port. The number comes from the FRONTDOOR_PORT pin in versions.env. The image binds 0.0.0.0 inside the guest; brig publishes it on 127.0.0.1 on the host unless the operator says otherwise."
     }
   ],
   "binaries": [

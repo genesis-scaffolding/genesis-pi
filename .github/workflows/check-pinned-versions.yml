@@ -67,34 +67,52 @@ jobs:
           report="$RUNNER_TEMP/drift.md"
           drift=0
 
-          latest_pi="$(npm view @earendil-works/pi-coding-agent version)"
-          echo "pi:            pinned $PI_VERSION, upstream $latest_pi"
-          if [ "$latest_pi" != "$PI_VERSION" ]; then
-            echo "- pi: pinned \`$PI_VERSION\`, upstream \`$latest_pi\`" >> "$report"
-            drift=1
+          # A lookup that fails is not a drift: only a lookup that
+          # succeeds and differs is. A rate limit must not open an issue.
+          latest_pi="$(npm view @earendil-works/pi-coding-agent version 2>/dev/null || true)"
+          if [ -z "$latest_pi" ]; then
+            echo "pi:            pinned $PI_VERSION, upstream unknown (the lookup failed)"
+          else
+            echo "pi:            pinned $PI_VERSION, upstream $latest_pi"
+            if [ "$latest_pi" != "$PI_VERSION" ]; then
+              echo "- pi: pinned \`$PI_VERSION\`, upstream \`$latest_pi\`" >> "$report"
+              drift=1
+            fi
           fi
 
-          latest_pi_web="$(npm view @agegr/pi-web version)"
-          echo "pi-web:        pinned $PI_WEB_VERSION, upstream $latest_pi_web"
-          if [ "$latest_pi_web" != "$PI_WEB_VERSION" ]; then
-            echo "- pi-web: pinned \`$PI_WEB_VERSION\`, upstream \`$latest_pi_web\`" >> "$report"
-            drift=1
+          latest_pi_web="$(npm view @agegr/pi-web version 2>/dev/null || true)"
+          if [ -z "$latest_pi_web" ]; then
+            echo "pi-web:        pinned $PI_WEB_VERSION, upstream unknown (the lookup failed)"
+          else
+            echo "pi-web:        pinned $PI_WEB_VERSION, upstream $latest_pi_web"
+            if [ "$latest_pi_web" != "$PI_WEB_VERSION" ]; then
+              echo "- pi-web: pinned \`$PI_WEB_VERSION\`, upstream \`$latest_pi_web\`" >> "$report"
+              drift=1
+            fi
           fi
 
           # The coherence check: the front door's bundled pi SDK must be
           # the pinned pi.
-          bundled_pi="$(npm view "@agegr/pi-web@$PI_WEB_VERSION" dependencies.@earendil-works/pi-coding-agent)"
-          echo "pi-web bundles: pi $bundled_pi"
-          if [ "$bundled_pi" != "$PI_VERSION" ]; then
-            echo "- pi-web $PI_WEB_VERSION bundles pi \`$bundled_pi\`, the image pins pi \`$PI_VERSION\`. Bump both, or stay." >> "$report"
-            drift=1
+          bundled_pi="$(npm view "@agegr/pi-web@$PI_WEB_VERSION" dependencies.@earendil-works/pi-coding-agent 2>/dev/null || true)"
+          if [ -z "$bundled_pi" ]; then
+            echo "pi-web bundles: unknown (the lookup failed)"
+          else
+            echo "pi-web bundles: pi $bundled_pi"
+            if [ "$bundled_pi" != "$PI_VERSION" ]; then
+              echo "- pi-web $PI_WEB_VERSION bundles pi \`$bundled_pi\`, the image pins pi \`$PI_VERSION\`. Bump both, or stay." >> "$report"
+              drift=1
+            fi
           fi
 
-          latest_uv="$(curl -fsSL https://api.github.com/repos/astral-sh/uv/releases/latest | jq -r .tag_name | sed 's/^v//')"
-          echo "uv:            pinned $UV_VERSION, upstream $latest_uv"
-          if [ "$latest_uv" != "$UV_VERSION" ]; then
-            echo "- uv: pinned \`$UV_VERSION\`, upstream \`$latest_uv\`" >> "$report"
-            drift=1
+          latest_uv="$(curl -fsSL https://api.github.com/repos/astral-sh/uv/releases/latest 2>/dev/null | jq -r .tag_name 2>/dev/null | sed 's/^v//' || true)"
+          if [ -z "$latest_uv" ]; then
+            echo "uv:            pinned $UV_VERSION, upstream unknown (the lookup failed)"
+          else
+            echo "uv:            pinned $UV_VERSION, upstream $latest_uv"
+            if [ "$latest_uv" != "$UV_VERSION" ]; then
+              echo "- uv: pinned \`$UV_VERSION\`, upstream \`$latest_uv\`" >> "$report"
+              drift=1
+            fi
           fi
 
           head_ref=""
@@ -107,9 +125,12 @@ jobs:
           if [ -z "$head_ref" ]; then
             echo "toolchain:     head unknown (the repository is private and no token was provided)"
           else
+            # The pin is the full 40-character SHA; the comparison is on
+            # its first 7 characters, the length git abbreviates to.
             head_short="${head_ref:0:7}"
+            pinned_short="${TOOLCHAIN_REF:0:7}"
             echo "toolchain:     pinned $TOOLCHAIN_REF, upstream head $head_short"
-            if [ "$head_short" != "$TOOLCHAIN_REF" ]; then
+            if [ "$head_short" != "$pinned_short" ]; then
               echo "- my-agent-skills: pinned \`$TOOLCHAIN_REF\`, upstream head \`$head_short\`" >> "$report"
               drift=1
             fi

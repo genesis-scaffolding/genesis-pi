@@ -17,8 +17,11 @@
 #   <context>/pi-web/               package.json + package-lock.json
 #   <context>/my-agent-skills/      the pinned checkout of the toolchain repo
 #
-# Every version comes from versions.env; CI mirrors the values into the
-# build arguments below.
+# Every version comes from versions.env; CI and `make build` mirror the
+# values into the build arguments below. The defaults here mirror
+# versions.env too, so a bare `docker build` produces the pinned image
+# and not a different one. The gates compare the built image against
+# versions.env (G2), so a stale default cannot reach the registry.
 ARG NODE_IMAGE=node:24-bookworm-slim
 ARG PI_VERSION=1.7.0
 ARG PI_WEB_VERSION=0.20.0
@@ -26,10 +29,11 @@ ARG UV_VERSION=0.13.11
 ARG PYTHON_VERSION=3.12
 ARG PLAYWRIGHT_VERSION=1.55.0
 ARG INSTALL_CHROMIUM=0
-ARG MY_AGENT_SKILLS_REF=unknown
-ARG IMAGE_VERSION=0.0.0-dev
+ARG MY_AGENT_SKILLS_REF=309ad8918f8fb8d61a2c143a2e29366e0754ca16
+ARG IMAGE_VERSION=0.1.0
 ARG IMAGE_REVISION=unknown
 ARG IMAGE_SOURCE=https://github.com/genesis-scaffolding/genesis-pi
+ARG FRONTDOOR_PORT=30141
 
 # The uv image is a stage of its own: a variable cannot be expanded in a
 # `COPY --from` reference, but it can in a `FROM` line.
@@ -47,10 +51,9 @@ ARG MY_AGENT_SKILLS_REF
 ARG IMAGE_VERSION
 ARG IMAGE_REVISION
 ARG IMAGE_SOURCE
+ARG FRONTDOOR_PORT
 
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
-
-ENV DEBIAN_FRONTEND=noninteractive
 
 # The utilities brig names as guest requirements (sh, bash, cat, true,
 # sleep, stat, mount, mkdir, dirname, chown, chmod, rm), plus git for
@@ -58,7 +61,10 @@ ENV DEBIAN_FRONTEND=noninteractive
 # installer, jq for the report, ripgrep and friends for the agent.
 # util-linux carries mount and flock; the entrypoint's single-instance
 # guard needs flock.
-RUN apt-get update && apt-get install -y --no-install-recommends \
+#
+# DEBIAN_FRONTEND is a build-time variable: it is set for apt here and
+# not left in the image's environment.
+RUN DEBIAN_FRONTEND=noninteractive apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
       bash ca-certificates coreutils curl file git jq less procps ripgrep \
       socat tar tmux unzip util-linux xz-utils zip \
  && rm -rf /var/lib/apt/lists/*
@@ -80,11 +86,11 @@ ENV UV_PYTHON=${PYTHON_VERSION} \
     PI_OFFLINE=1 \
     PI_SKIP_VERSION_CHECK=1 \
     PI_TELEMETRY=0 \
-    PORT=30141 \
     PI_WEB_HOSTNAME=0.0.0.0 \
     PI_WEB_NO_OPEN=1 \
     PI_WEB_SKIP_VERSION_CHECK=1 \
     PI_WEB_IDLE_TIMEOUT_MS=0 \
+    PORT=${FRONTDOOR_PORT} \
     PATH=/home/pi/.local/bin:/opt/pi-agent/bin:/usr/local/bin:/usr/sbin:/usr/local/sbin:/usr/bin:/sbin:/bin
 
 RUN uv python install "${PYTHON_VERSION}" \
@@ -156,6 +162,7 @@ RUN printf '#!/bin/sh\nexec node /opt/pi-web/bin/pi-web.js "$@"\n' \
  && printf '%s\n' "${IMAGE_VERSION}" > /opt/pi-agent/IMAGE_VERSION \
  && printf '%s\n' "${PI_VERSION}" > /opt/pi-agent/PI_VERSION \
  && printf '%s\n' "${IMAGE_REVISION}" > /opt/pi-agent/IMAGE_REVISION \
+ && printf '%s\n' "${FRONTDOOR_PORT}" > /opt/pi-agent/PORT \
  && /usr/local/bin/genesis-pi --version
 
 # Chromium, the optional extra. Off by default: the toolchain does not
@@ -209,7 +216,7 @@ ENV HOME=/home/pi \
     PI_OFFLINE=1 \
     PI_SKIP_VERSION_CHECK=1 \
     PI_TELEMETRY=0 \
-    PORT=30141 \
+    PORT=${FRONTDOOR_PORT} \
     PI_WEB_HOSTNAME=0.0.0.0 \
     PI_WEB_NO_OPEN=1 \
     PI_WEB_SKIP_VERSION_CHECK=1 \
@@ -220,7 +227,7 @@ ENV HOME=/home/pi \
 # BRIG_PROJECT. The image never hard-codes a workspace path.
 WORKDIR /work
 USER pi
-EXPOSE 30141
+EXPOSE ${FRONTDOOR_PORT}
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
   CMD ["node", "-e", "fetch('http://127.0.0.1:'+(process.env.PORT||30141)).then(r=>process.exit(r.status<500?0:1)).catch(()=>process.exit(1))"]

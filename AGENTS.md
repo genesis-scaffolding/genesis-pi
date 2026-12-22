@@ -126,7 +126,7 @@ make smoke            # the local QA gates against the built image
 make check-guest      # the brig guest requirements
 ```
 
-The CI gates are named G1 to G10 and are listed in the README. The
+The CI gates are named G1 to G11 and are listed in the README. The
 local acceptance list (the brig boot, a real chat, the persistence) is
 in `docs/operator-guide.md`.
 

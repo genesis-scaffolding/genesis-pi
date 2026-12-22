@@ -79,7 +79,7 @@ image's own `HEALTHCHECK` does the same for a plain container runtime.
 Before serving, the entrypoint prints what it found:
 
 ```
-[genesis-pi] image: genesis-pi 0.1.0 (toolchain 309ad89, pi 1.7.0, pi-web 0.20.0)
+[genesis-pi] image: genesis-pi 0.1.0 (toolchain 309ad8918f8fb8d61a2c143a2e29366e0754ca16, pi 1.7.0, pi-web 0.20.0)
 [genesis-pi] home: /home/pi (writable)
 [genesis-pi] profile: /home/pi/.pi/agent (5 extensions, 18 skills, settings.json)
 [genesis-pi] workspace: /work/Documents (BRIG_PROJECT)

@@ -180,7 +180,7 @@ L12 need brig, so they run on the fleet's Linux box.
 | L11 | a real chat | with a provisioned `models.json` and the cluster reachable, a message in the front door gets an answer |
 | L12 | the size | the image is within the G9 budget: 2.5 GB uncompressed, 600 MB compressed |
 
-The gates cover what docker can see (G2 to G10 in `scripts/smoke.sh`).
+The gates cover what docker can see (G2 to G11 in `scripts/smoke.sh`).
 The list covers what only brig can show: that the sandbox boots, that
 the guest account matches the image's user, that the workspace lands
 where brig says it lands, and that the published port answers.
@@ -191,7 +191,7 @@ The start-up report is printed on every start, before the front door
 starts. It names what was found and what is missing.
 
 ```
-[genesis-pi] image: genesis-pi 0.1.0 (toolchain 309ad89, pi 1.7.0, pi-web 0.20.0)
+[genesis-pi] image: genesis-pi 0.1.0 (toolchain 309ad8918f8fb8d61a2c143a2e29366e0754ca16, pi 1.7.0, pi-web 0.20.0)
 [genesis-pi] home: /home/pi (writable)
 [genesis-pi] profile: /home/pi/.pi/agent (5 extensions, 18 skills, settings.json)
 [genesis-pi] workspace: /work/Documents (BRIG_PROJECT)

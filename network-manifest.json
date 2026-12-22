@@ -1,0 +1,55 @@
+{
+  "schema": "genesis-pi/network-manifest/1",
+  "comment": "The binaries in this image that perform network I/O, with absolute paths, so a policy author can bind per-binary rules. The image itself carries no proxy, no allowlist and no firewall: brig owns egress.",
+  "listening_ports": [
+    {
+      "port": 30141,
+      "protocol": "tcp",
+      "owner": "the front door (pi-web)",
+      "note": "The sandbox's one port. The number comes from the FRONTDOOR_PORT pin in versions.env. The image binds 0.0.0.0 inside the guest; brig publishes it on 127.0.0.1 on the host unless the operator says otherwise."
+    }
+  ],
+  "binaries": [
+    {
+      "path": "/usr/local/bin/node",
+      "role": "pi's CLI and the front door's runtime",
+      "network": "outbound to the model gateway, the cluster APIs, the cluster ntfy, npm and github"
+    },
+    {
+      "path": "/usr/local/bin/python3",
+      "role": "the uv-managed CPython the CLIs run under",
+      "network": "outbound to the cluster APIs (gac, genesis, gmail, crawl4ai, ntfy)"
+    },
+    {
+      "path": "/opt/pi-agent/uv/tools",
+      "role": "the uv tool venvs (my-extensions): one python per tool",
+      "network": "outbound, same as the CLIs"
+    },
+    {
+      "path": "/opt/pi-agent/bin",
+      "role": "the CLI shims on PATH (12 uv shims plus optin, agent-workspace, pi-yolo, ntfy)",
+      "network": "outbound through the interpreters above"
+    },
+    {
+      "path": "/usr/local/bin/genesis-pi",
+      "role": "the entrypoint: it resolves the home, materialises the toolchain and execs the front door",
+      "network": "none of its own; it execs the front door"
+    },
+    {
+      "path": "/usr/bin/curl",
+      "role": "the readiness probe and the ntfy installer",
+      "network": "outbound; the readiness probe is loopback only"
+    },
+    {
+      "path": "/usr/bin/git",
+      "role": "pi-web's project tools",
+      "network": "outbound to the git remotes the workspace names"
+    }
+  ],
+  "no_network_at_start": [
+    "PI_OFFLINE=1 disables pi's automatic network activity (model catalogue refreshes)",
+    "PI_SKIP_VERSION_CHECK=1 disables the pi.dev version request",
+    "PI_WEB_SKIP_VERSION_CHECK=1 disables pi-web's update check",
+    "PI_TELEMETRY=0 disables the install/update telemetry"
+  ]
+}

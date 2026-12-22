@@ -106,7 +106,7 @@ a built-in tool would be toggled off in favour of an extension.
 
 ## Status
 
-Accepted
+Superseded by adr-002
 
 ## Consequences
 

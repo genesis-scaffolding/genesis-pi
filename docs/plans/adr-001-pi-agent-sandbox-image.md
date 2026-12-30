@@ -11,7 +11,7 @@ image it builds, and the contract the image consumes.
    `.dockerignore`, `docs/`, `src/`, `tests/`.
 2. Add `versions.env` as the single pin file: the node base image, pi,
    pi-web, uv, the python version, the playwright version and the
-   `my-agent-skills` commit.
+   `genesis-agent-tools` commit.
 3. Add `src/genesis_pi/` (the `pi-provision` contract consumer):
    `contract.py` (manifest schema and address rules), `provision.py`
    (materialisation and the report), `cli.py` (`validate` and `apply`),

@@ -48,7 +48,7 @@ those files.
 
 We will ship a container image, built by GitHub Actions from a
 dedicated `genesis-pi` repository, that carries pi, the pi-web front
-door and the whole `my-agent-skills` toolchain, and that is designed
+door and the whole `genesis-agent-tools` toolchain, and that is designed
 to run unchanged under either outer layer.
 
 The image has one read-only prefix per component: `/opt/pi-agent` for
@@ -90,7 +90,7 @@ kind is baked into the image. The front door's idle shutdown is
 disabled: a sandbox must not evict its own agent.
 
 Every version is pinned in one file: the node base image, pi, pi-web,
-uv, the python version, the playwright version, and the `my-agent-skills`
+uv, the python version, the playwright version, and the `genesis-agent-tools`
 commit. A scheduled workflow compares the pins against npm and the
 toolchain repository, checks that the front door's bundled pi version
 matches the pinned pi version, and opens an issue when they drift. It

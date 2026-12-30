@@ -4,7 +4,7 @@ The pi agent sandbox image: the container brig runs for one user, with
 one long-running agent worker behind a web UI.
 
 This repository holds the image build. It duplicates nothing from
-`my-agent-skills`: the toolchain is consumed from a pinned checkout at
+`genesis-agent-tools`: the toolchain is consumed from a pinned checkout at
 build time.
 
 ## What the image is
@@ -13,7 +13,7 @@ build time.
   breaks extensions whose transitive dependencies use `require("X/")`).
 * **The front door**, pi-web, pinned and installed from this
   repository's own lockfile, served on port 30141.
-* **The toolchain**, the pinned `my-agent-skills` checkout: the 12
+* **The toolchain**, the pinned `genesis-agent-tools` checkout: the 12
   CLIs, the 5 extensions, the 18 skills, `optin`, `agent-workspace`,
   `pi-yolo` and `ntfy`, baked at build time and materialised into a
   writable profile at start-up.
@@ -79,7 +79,7 @@ image's own `HEALTHCHECK` does the same for a plain container runtime.
 Before serving, the entrypoint prints what it found:
 
 ```
-[genesis-pi] image: genesis-pi 0.1.0 (toolchain 309ad8918f8fb8d61a2c143a2e29366e0754ca16, pi 1.7.0, pi-web 0.20.0)
+[genesis-pi] image: genesis-pi 0.1.0 (toolchain 0062d5861c3b0787913b71790f8ce8d02d82c202, pi 1.7.0, pi-web 0.20.0)
 [genesis-pi] home: /home/pi (writable)
 [genesis-pi] profile: /home/pi/.pi/agent (5 extensions, 18 skills, settings.json)
 [genesis-pi] workspace: /work/Documents (BRIG_PROJECT)
@@ -97,7 +97,7 @@ make check-guest      # the brig guest requirements
 ```
 
 `make build` needs the toolchain checkout next to this repository
-(`../my-agent-skills` by default; override with `MY_AGENT_SKILLS_DIR`).
+(`../genesis-agent-tools` by default; override with `GENESIS_AGENT_TOOLS_DIR`).
 It assembles the same build context the CI workflow assembles.
 
 ## The repository

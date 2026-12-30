@@ -108,12 +108,12 @@ pi_web_version="$(in_image cat /opt/pi-web/VERSION 2>/dev/null | tr -d '[:space:
 python_version="$(in_image python3 --version 2>/dev/null | awk '{print $2}')"
 bundled_pi="$(in_image node -p \
   "require('/opt/pi-web/node_modules/@earendil-works/pi-coding-agent/package.json').version" 2>/dev/null | tr -d '[:space:]')"
-toolchain_ref="$(in_image cat /opt/pi-agent/MY_AGENT_SKILLS_REF 2>/dev/null | tr -d '[:space:]')"
+toolchain_ref="$(in_image cat /opt/pi-agent/GENESIS_AGENT_TOOLS_REF 2>/dev/null | tr -d '[:space:]')"
 
 info "pinned pi:      ${PI_VERSION:-?} / image ${pi_version:-?}"
 info "pinned pi-web:  ${PI_WEB_VERSION:-?} / image ${pi_web_version:-?}"
 info "pinned python:  ${PYTHON_VERSION:-?} / image ${python_version:-?}"
-info "pinned toolchain: ${MY_AGENT_SKILLS_REF:-?} / image ${toolchain_ref:-?}"
+info "pinned toolchain: ${GENESIS_AGENT_TOOLS_REF:-?} / image ${toolchain_ref:-?}"
 info "the front door bundles pi ${bundled_pi:-?}"
 
 if [[ -n "${PI_VERSION:-}" && "$pi_version" == "$PI_VERSION" ]]; then
@@ -131,10 +131,10 @@ if [[ -n "${PYTHON_VERSION:-}" && "$python_version" == "$PYTHON_VERSION".* ]]; t
 else
   fail "G2 python is ${python_version:-?}, the pin is ${PYTHON_VERSION:-?}"
 fi
-if [[ -n "${MY_AGENT_SKILLS_REF:-}" && "$toolchain_ref" == "$MY_AGENT_SKILLS_REF" ]]; then
+if [[ -n "${GENESIS_AGENT_TOOLS_REF:-}" && "$toolchain_ref" == "$GENESIS_AGENT_TOOLS_REF" ]]; then
   pass "G2 the toolchain is the pinned commit"
 else
-  fail "G2 the toolchain is ${toolchain_ref:-?}, the pin is ${MY_AGENT_SKILLS_REF:-?}"
+  fail "G2 the toolchain is ${toolchain_ref:-?}, the pin is ${GENESIS_AGENT_TOOLS_REF:-?}"
 fi
 # The coherence check: the front door bundles the pi SDK at an exact
 # version. A mismatch is a broken image, not a bump.
@@ -424,10 +424,10 @@ else
 fi
 
 stamp="$(docker exec pi-refresh bash -c 'cat "$HOME/.pi/agent/.genesis-pi-toolchain-ref"' 2>/dev/null | tr -d '[:space:]')"
-if [[ -n "${MY_AGENT_SKILLS_REF:-}" && "$stamp" == "$MY_AGENT_SKILLS_REF" ]]; then
+if [[ -n "${GENESIS_AGENT_TOOLS_REF:-}" && "$stamp" == "$GENESIS_AGENT_TOOLS_REF" ]]; then
   pass "G11 the version stamp names the image's toolchain pin"
 else
-  fail "G11 the version stamp is ${stamp:-?}, the pin is ${MY_AGENT_SKILLS_REF:-?}"
+  fail "G11 the version stamp is ${stamp:-?}, the pin is ${GENESIS_AGENT_TOOLS_REF:-?}"
 fi
 
 if docker exec pi-refresh bash -c 'test -f "$HOME/.pi/agent/extensions/mine/index.ts"' >/dev/null 2>&1; then

@@ -7,7 +7,7 @@
 #   <context>/versions.env
 #   <context>/network-manifest.json
 #   <context>/pi-web/               package.json + package-lock.json
-#   <context>/my-agent-skills/      the pinned checkout of the toolchain repo
+#   <context>/genesis-agent-tools/      the pinned checkout of the toolchain repo
 #
 # The CI workflow and `make build` both call this, so the local build and
 # the CI build see the same context.
@@ -16,13 +16,13 @@
 #   CONTEXT_DIR   where to assemble (default: <repo>/.build-context)
 #
 # Environment:
-#   MY_AGENT_SKILLS_DIR   the toolchain checkout to copy in
-#                         (default: <repo>/../my-agent-skills)
+#   GENESIS_AGENT_TOOLS_DIR   the toolchain checkout to copy in
+#                         (default: <repo>/../genesis-agent-tools)
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CONTEXT_DIR="${1:-$REPO_ROOT/.build-context}"
-TOOLCHAIN_DIR="${MY_AGENT_SKILLS_DIR:-$REPO_ROOT/../my-agent-skills}"
+TOOLCHAIN_DIR="${GENESIS_AGENT_TOOLS_DIR:-$REPO_ROOT/../genesis-agent-tools}"
 
 log() { printf '[assemble-context] %s\n' "$*"; }
 die() {
@@ -46,7 +46,7 @@ cp -a "$REPO_ROOT/pi-web" "$CONTEXT_DIR/pi-web"
 rm -rf "$CONTEXT_DIR/pi-web/node_modules"
 
 # The toolchain checkout, without the parts the image does not need.
-mkdir -p "$CONTEXT_DIR/my-agent-skills"
+mkdir -p "$CONTEXT_DIR/genesis-agent-tools"
 tar -C "$TOOLCHAIN_DIR" \
   --exclude=.git \
   --exclude=.venv \
@@ -56,7 +56,7 @@ tar -C "$TOOLCHAIN_DIR" \
   --exclude='*/__pycache__' \
   --exclude=.pi \
   --exclude=.cptr \
-  -cf - . | tar -C "$CONTEXT_DIR/my-agent-skills" -xf -
+  -cf - . | tar -C "$CONTEXT_DIR/genesis-agent-tools" -xf -
 
 log "assembled $CONTEXT_DIR"
 log "toolchain: $TOOLCHAIN_DIR ($(git -C "$TOOLCHAIN_DIR" rev-parse --short HEAD 2>/dev/null || echo unknown))"

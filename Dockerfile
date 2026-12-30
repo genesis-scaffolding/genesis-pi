@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 #
 # The genesis-pi sandbox image: pi, the pi-web front door and the whole
-# my-agent-skills toolchain, in one container, for one user.
+# genesis-agent-tools toolchain, in one container, for one user.
 #
 # It is the container brig runs. brig boots it with "sleep infinity" as
 # the command, so the image's CMD never runs: the entrypoint serves the
@@ -15,7 +15,7 @@
 #   <context>/versions.env
 #   <context>/network-manifest.json
 #   <context>/pi-web/               package.json + package-lock.json
-#   <context>/my-agent-skills/      the pinned checkout of the toolchain repo
+#   <context>/genesis-agent-tools/      the pinned checkout of the toolchain repo
 #
 # Every version comes from versions.env; CI and `make build` mirror the
 # values into the build arguments below. The defaults here mirror
@@ -29,7 +29,7 @@ ARG UV_VERSION=0.13.11
 ARG PYTHON_VERSION=3.12
 ARG PLAYWRIGHT_VERSION=1.55.0
 ARG INSTALL_CHROMIUM=0
-ARG MY_AGENT_SKILLS_REF=309ad8918f8fb8d61a2c143a2e29366e0754ca16
+ARG GENESIS_AGENT_TOOLS_REF=0062d5861c3b0787913b71790f8ce8d02d82c202
 ARG IMAGE_VERSION=0.1.0
 ARG IMAGE_REVISION=unknown
 ARG IMAGE_SOURCE=https://github.com/genesis-scaffolding/genesis-pi
@@ -47,7 +47,7 @@ ARG UV_VERSION
 ARG PYTHON_VERSION
 ARG PLAYWRIGHT_VERSION
 ARG INSTALL_CHROMIUM
-ARG MY_AGENT_SKILLS_REF
+ARG GENESIS_AGENT_TOOLS_REF
 ARG IMAGE_VERSION
 ARG IMAGE_REVISION
 ARG IMAGE_SOURCE
@@ -134,17 +134,17 @@ RUN cd /tmp/pi-web-build \
 # The staged tree stays in the image (about 75 MB): brig mounts a host
 # directory over the guest home, so the toolchain cannot live in the
 # home. The entrypoint copies it in at start-up.
-COPY my-agent-skills/ /opt/pi-agent/my-agent-skills/
-RUN cd /opt/pi-agent/my-agent-skills \
+COPY genesis-agent-tools/ /opt/pi-agent/genesis-agent-tools/
+RUN cd /opt/pi-agent/genesis-agent-tools \
  && uv build --wheel --out-dir /opt/pi-agent/dist \
  && PATH="/opt/pi-agent/home/.local/bin:$PATH" \
-    HOME=/opt/pi-agent/home bash /opt/pi-agent/my-agent-skills/install.sh --update all \
+    HOME=/opt/pi-agent/home bash /opt/pi-agent/genesis-agent-tools/install.sh --update all \
  && (uv tool uninstall my-extensions || true) \
  && uv tool install --force /opt/pi-agent/dist/my_extensions-*.whl \
  && mkdir -p /opt/pi-agent/bin \
  && cp -a /opt/pi-agent/home/.local/bin/. /opt/pi-agent/bin/ \
- && rm -rf /opt/pi-agent/dist /opt/pi-agent/my-agent-skills/tests \
- && printf '%s\n' "${MY_AGENT_SKILLS_REF}" > /opt/pi-agent/MY_AGENT_SKILLS_REF \
+ && rm -rf /opt/pi-agent/dist /opt/pi-agent/genesis-agent-tools/tests \
+ && printf '%s\n' "${GENESIS_AGENT_TOOLS_REF}" > /opt/pi-agent/GENESIS_AGENT_TOOLS_REF \
  && ls /opt/pi-agent/home/.pi/agent \
  && ls /opt/pi-agent/bin
 
@@ -201,7 +201,7 @@ RUN (userdel --remove node 2>/dev/null || true) \
  && chmod -R a+rX /opt/pi-agent /opt/pi-web
 
 LABEL org.opencontainers.image.title="genesis-pi" \
-      org.opencontainers.image.description="The pi agent sandbox image: pi, the pi-web front door and the my-agent-skills toolchain." \
+      org.opencontainers.image.description="The pi agent sandbox image: pi, the pi-web front door and the genesis-agent-tools toolchain." \
       org.opencontainers.image.source="${IMAGE_SOURCE}" \
       org.opencontainers.image.revision="${IMAGE_REVISION}" \
       org.opencontainers.image.version="${IMAGE_VERSION}" \

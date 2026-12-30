@@ -48,8 +48,8 @@ jobs:
             echo "pi_version=$PI_VERSION"
             echo "pi_web_version=$PI_WEB_VERSION"
             echo "uv_version=$UV_VERSION"
-            echo "toolchain_ref=$MY_AGENT_SKILLS_REF"
-            echo "toolchain_repo=$MY_AGENT_SKILLS_REPO"
+            echo "toolchain_ref=$GENESIS_AGENT_TOOLS_REF"
+            echo "toolchain_repo=$GENESIS_AGENT_TOOLS_REPO"
           } >> "$GITHUB_OUTPUT"
 
       - name: Compare the pins with upstream
@@ -60,7 +60,6 @@ jobs:
           UV_VERSION: ${{ steps.pins.outputs.uv_version }}
           TOOLCHAIN_REF: ${{ steps.pins.outputs.toolchain_ref }}
           TOOLCHAIN_REPO: ${{ steps.pins.outputs.toolchain_repo }}
-          TOOLCHAIN_TOKEN: ${{ secrets.MY_AGENT_SKILLS_TOKEN }}
           IMAGE: ghcr.io/${{ github.repository }}
         run: |
           set -uo pipefail
@@ -115,15 +114,9 @@ jobs:
             fi
           fi
 
-          head_ref=""
-          if [ -n "${TOOLCHAIN_TOKEN:-}" ]; then
-            head_ref="$(GH_TOKEN="$TOOLCHAIN_TOKEN" gh api "repos/$TOOLCHAIN_REPO/commits/HEAD" --jq .sha 2>/dev/null || true)"
-          fi
+          head_ref="$(git ls-remote "https://github.com/$TOOLCHAIN_REPO.git" HEAD 2>/dev/null | cut -f1 || true)"
           if [ -z "$head_ref" ]; then
-            head_ref="$(git ls-remote "https://github.com/$TOOLCHAIN_REPO.git" HEAD 2>/dev/null | cut -f1 || true)"
-          fi
-          if [ -z "$head_ref" ]; then
-            echo "toolchain:     head unknown (the repository is private and no token was provided)"
+            echo "toolchain:     head unknown (the public repository did not answer)"
           else
             # The pin is the full 40-character SHA; the comparison is on
             # its first 7 characters, the length git abbreviates to.
@@ -131,7 +124,7 @@ jobs:
             pinned_short="${TOOLCHAIN_REF:0:7}"
             echo "toolchain:     pinned $TOOLCHAIN_REF, upstream head $head_short"
             if [ "$head_short" != "$pinned_short" ]; then
-              echo "- my-agent-skills: pinned \`$TOOLCHAIN_REF\`, upstream head \`$head_short\`" >> "$report"
+              echo "- genesis-agent-tools: pinned \`$TOOLCHAIN_REF\`, upstream head \`$head_short\`" >> "$report"
               drift=1
             fi
           fi

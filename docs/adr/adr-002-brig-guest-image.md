@@ -16,7 +16,7 @@ named in this repository. The launcher authenticates the user and
 holds the tokens for GAC, genesis and the rest. Those tokens are not
 necessarily present, and the sandbox must run anyway. The image
 carries, out of the gate, the web UI (pi-web for now), pi and the
-whole my-agent-skills toolchain. The repository stays minimal and
+whole genesis-agent-tools toolchain. The repository stays minimal and
 carries operator documentation that explains the picture and how to
 use the image.
 
@@ -82,7 +82,7 @@ The front door is pi-web, pinned, behind a seam: one prefix
 (30141) and one environment block. pi-web is what we have today. Our
 own web UI replaces it later without changing the shape of the image.
 
-The toolchain is the pinned `my-agent-skills` checkout, baked under
+The toolchain is the pinned `genesis-agent-tools` checkout, baked under
 `/opt/pi-agent` and materialised into the writable profile at
 start-up: the extensions, the shared libraries, the skills, the
 settings file and the default files. The materialisation is

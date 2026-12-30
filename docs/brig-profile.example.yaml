@@ -8,7 +8,7 @@
 # Every line is explained in docs/operator-guide.md.
 
 name: genesis-pi
-desc: the pi agent sandbox (pi + pi-web + the my-agent-skills toolchain)
+desc: the pi agent sandbox (pi + pi-web + the genesis-agent-tools toolchain)
 image: ghcr.io/genesis-scaffolding/genesis-pi:latest
 
 # The last element of the guest home is the guest account brig runs the

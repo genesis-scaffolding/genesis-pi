@@ -4,7 +4,7 @@ What the image carries, where it puts it, and what it owes the outer
 layer that boots it.
 
 The image is a distribution unit for a running agent: the pinned pi, the
-pinned front door, the pinned `my-agent-skills` toolchain, the minimal
+pinned front door, the pinned `genesis-agent-tools` toolchain, the minimal
 toolchains, and a start-up that resolves the home, materialises the
 toolchain into it, reports what it found, and serves the front door.
 
@@ -23,7 +23,7 @@ who provisions the sandbox.
 │   │                              PERSONA.md, PROFILE.md, WORKSPACE.md,
 │   │                              optin-catalog.json, external-clis.yaml
 │   └── .agents/skills/            the skills
-├── my-agent-skills/               the pinned toolchain checkout (the source
+├── genesis-agent-tools/               the pinned toolchain checkout (the source
 │                                  the build installed from, about 4 MB)
 ├── uv/python/                     the uv-managed CPython
 ├── uv/tools/                      the my-extensions tool venv
@@ -33,7 +33,7 @@ who provisions the sandbox.
 ├── IMAGE_VERSION                  the image's version
 ├── PI_VERSION                     the pinned pi version
 ├── PORT                           the front door's port (FRONTDOOR_PORT)
-├── MY_AGENT_SKILLS_REF            the pinned toolchain commit
+├── GENESIS_AGENT_TOOLS_REF            the pinned toolchain commit
 
 /opt/pi-web/                        the front door prefix (read-only at runtime)
 ├── bin/pi-web.js                  the start command
@@ -203,7 +203,7 @@ The image is built from an assembled context, the same way locally
 <context>/versions.env
 <context>/network-manifest.json
 <context>/pi-web/               package.json + package-lock.json
-<context>/my-agent-skills/      the pinned checkout of the toolchain repo
+<context>/genesis-agent-tools/      the pinned checkout of the toolchain repo
 ```
 
 `scripts/assemble-context.sh` builds it. The toolchain checkout is

@@ -10,7 +10,7 @@ name: Build Docker image
 #
 # The build context is assembled by scripts/assemble-context.sh, exactly
 # as `make build` does it locally: the repo's build inputs plus the
-# pinned my-agent-skills checkout.
+# pinned genesis-agent-tools checkout.
 #
 # The image is signed with cosign (keyless), because brig verifies
 # images before it boots them.
@@ -74,8 +74,8 @@ jobs:
             echo "uv_version=$UV_VERSION"
             echo "python_version=$PYTHON_VERSION"
             echo "playwright_version=$PLAYWRIGHT_VERSION"
-            echo "toolchain_ref=$MY_AGENT_SKILLS_REF"
-            echo "toolchain_repo=$MY_AGENT_SKILLS_REPO"
+            echo "toolchain_ref=$GENESIS_AGENT_TOOLS_REF"
+            echo "toolchain_repo=$GENESIS_AGENT_TOOLS_REPO"
             echo "image_version=$IMAGE_VERSION"
             echo "frontdoor_port=$FRONTDOOR_PORT"
           } >> "$GITHUB_OUTPUT"
@@ -85,11 +85,9 @@ jobs:
         with:
           repository: ${{ steps.pins.outputs.toolchain_repo }}
           ref: ${{ steps.pins.outputs.toolchain_ref }}
-          # The toolchain repository is private: it needs a read-only
-          # token. Make the repository public and this step can drop the
-          # token.
-          token: ${{ secrets.MY_AGENT_SKILLS_TOKEN }}
-          path: my-agent-skills
+          # The toolchain repository is public, so this checkout needs
+          # no token.
+          path: genesis-agent-tools
 
       - name: Assemble the build context
         run: bash genesis-pi/scripts/assemble-context.sh "$GITHUB_WORKSPACE/.build-context"
@@ -140,7 +138,7 @@ jobs:
             UV_VERSION=${{ steps.pins.outputs.uv_version }}
             PYTHON_VERSION=${{ steps.pins.outputs.python_version }}
             PLAYWRIGHT_VERSION=${{ steps.pins.outputs.playwright_version }}
-            MY_AGENT_SKILLS_REF=${{ steps.pins.outputs.toolchain_ref }}
+            GENESIS_AGENT_TOOLS_REF=${{ steps.pins.outputs.toolchain_ref }}
             IMAGE_VERSION=${{ steps.pins.outputs.image_version }}
             IMAGE_REVISION=${{ github.sha }}
             IMAGE_SOURCE=${{ github.server_url }}/${{ github.repository }}
@@ -182,7 +180,7 @@ jobs:
             UV_VERSION=${{ steps.pins.outputs.uv_version }}
             PYTHON_VERSION=${{ steps.pins.outputs.python_version }}
             PLAYWRIGHT_VERSION=${{ steps.pins.outputs.playwright_version }}
-            MY_AGENT_SKILLS_REF=${{ steps.pins.outputs.toolchain_ref }}
+            GENESIS_AGENT_TOOLS_REF=${{ steps.pins.outputs.toolchain_ref }}
             IMAGE_VERSION=${{ steps.pins.outputs.image_version }}
             IMAGE_REVISION=${{ github.sha }}
             IMAGE_SOURCE=${{ github.server_url }}/${{ github.repository }}

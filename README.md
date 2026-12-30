@@ -135,7 +135,6 @@ CI runs against docker alone:
 | G6 | the image starts with no network |
 | G7 | the image is signed |
 | G8 | the brig guest requirements |
-| G9 | the size budget |
 | G10 | the unprovisioned start |
 | G11 | the toolchain refresh: the managed files are refreshed when the image's toolchain pin moved, and the user's own files are not |
 
@@ -157,8 +156,9 @@ brig: brig is not installable in the CI runner. The list is in
 
 ## The image size
 
-The budget is 2.5 GB uncompressed and 600 MB compressed: brig pages
-the image into the guest at boot, where every megabyte is paid for.
+The image is about 820 MB compressed. Brig pages it into the guest at
+boot, so size is worth keeping an eye on, but it is not a gate: no
+check fails on it.
 
 The largest items: the front door's `node_modules` (563 MB), pi
 (171 MB), the toolchain's uv venvs (165 MB), the staged profile

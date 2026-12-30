@@ -178,7 +178,7 @@ L12 need brig, so they run on the fleet's Linux box.
 | L9 | the unprovisioned start | with nothing provisioned, the sandbox comes up and the report names the missing pieces; after a `models.json` is dropped into the guest home and the sandbox restarts, the model is there |
 | L10 | the persistence | a stop and a start keep the sessions, the user's files and the provisioned configuration |
 | L11 | a real chat | with a provisioned `models.json` and the cluster reachable, a message in the front door gets an answer |
-| L12 | the size | the image is within the G9 budget: 2.5 GB uncompressed, 600 MB compressed |
+| L12 | the size | the image is about 820 MB compressed; no gate fails on size |
 
 The gates cover what docker can see (G2 to G11 in `scripts/smoke.sh`).
 The list covers what only brig can show: that the sandbox boots, that

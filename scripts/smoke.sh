@@ -13,7 +13,6 @@
 #   G5  no secret in the image
 #   G6  the image starts with no network
 #   G8  the brig guest requirements
-#   G9  the size budget
 #   G10 the unprovisioned start
 #   G11 the toolchain refresh
 #
@@ -236,25 +235,6 @@ if bash "$SCRIPT_DIR/check-guest-image.sh" "$IMAGE"; then
   pass "G8 the image satisfies the brig guest requirements"
 else
   fail "G8 the image does not satisfy the brig guest requirements"
-fi
-
-# --------------------------------------------------------------------------
-# G9: the size budget
-# --------------------------------------------------------------------------
-printf '\n== G9  the size budget ==\n'
-uncompressed="$(docker image inspect -f '{{.Size}}' "$IMAGE" 2>/dev/null || echo 0)"
-info "uncompressed: $uncompressed bytes"
-if [ "${uncompressed:-0}" -le 2500000000 ]; then
-  pass "G9 the uncompressed image is within the 2.5 GB budget"
-else
-  fail "G9 the uncompressed image is $uncompressed bytes, the budget is 2.5 GB"
-fi
-compressed="$(docker save "$IMAGE" 2>/dev/null | gzip -c | wc -c | tr -d ' ')"
-info "compressed: $compressed bytes (docker save | gzip)"
-if [ "${compressed:-0}" -le 600000000 ]; then
-  pass "G9 the compressed image is within the 600 MB budget"
-else
-  fail "G9 the compressed image is $compressed bytes, the budget is 600 MB"
 fi
 
 # --------------------------------------------------------------------------

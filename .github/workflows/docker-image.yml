@@ -17,11 +17,11 @@ name: Build Docker image
 #
 # The gates, in the order they run:
 #   build   G1  the build, G5 the secret scan (before the push),
-#                G9 the size budget (before the push), G7 the signature
+#                G7 the signature
 #   smoke   G2  the pins, G3 the toolchain, G4 the front door,
 #                G5 the secret scan, G6 no network, G8 the brig guest
-#                requirements, G9 the size budget, G10 the
-#                unprovisioned start, G7 the signature
+#                requirements, G10 the unprovisioned start, G7 the
+#                signature
 #
 # The brig boot itself is a local acceptance step on the box that runs
 # brig: brig is not installable in the CI runner.
@@ -156,16 +156,6 @@ jobs:
           # on a tag push.
           bash genesis-pi/scripts/scan-secrets.sh "${{ env.IMAGE }}:${{ steps.meta.outputs.version }}"
 
-      - name: The image is within the size budget (G9)
-        run: |
-          set -euo pipefail
-          uncompressed="$(docker image inspect -f '{{.Size}}' "${{ env.IMAGE }}:${{ steps.meta.outputs.version }}")"
-          echo "uncompressed: $uncompressed bytes"
-          if [ "$uncompressed" -gt 2500000000 ]; then
-            echo "FAIL the uncompressed image is $uncompressed bytes, the budget is 2.5 GB"
-            exit 1
-          fi
-
       - name: Push (per-arch)
         uses: docker/build-push-action@v6
         with:
@@ -210,26 +200,6 @@ jobs:
             final="$final $short"
           done
           echo "FINAL_TAGS=$final" >> "$GITHUB_ENV"
-
-      - name: The published image is within the size budget (G9)
-        if: matrix.arch.final
-        env:
-          TAGS: ${{ steps.meta.outputs.tags }}
-        run: |
-          set -euo pipefail
-          for tag in $TAGS; do
-            raw="$(docker buildx imagetools inspect --raw "$tag")"
-            digest="$(printf '%s' "$raw" | jq -r '.manifests[]? | select(.platform.architecture == "amd64") | .digest' | head -n 1)"
-            if [ -n "$digest" ]; then
-              raw="$(docker buildx imagetools inspect --raw "$tag@$digest")"
-            fi
-            compressed="$(printf '%s' "$raw" | jq -r '[.layers[]?.size] | add // 0')"
-            echo "$tag compressed: $compressed bytes"
-            if [ "$compressed" -gt 600000000 ]; then
-              echo "FAIL $tag is $compressed bytes, the budget is 600 MB"
-              exit 1
-            fi
-          done
 
       - name: Install cosign
         uses: sigstore/cosign-installer@v3

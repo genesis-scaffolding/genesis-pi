@@ -43,16 +43,18 @@ env:
 jobs:
   build:
     runs-on: ${{ matrix.arch.runs_on }}
-    # The arm64 row is written but disabled: the image is amd64-only for
-    # now. Flip `enabled` to true, set `final` to false on both rows and
-    # enable the manifest job below: it then combines the two.
-    if: ${{ matrix.arch.enabled }}
+    # The image is amd64-only for now. To add arm64: append a second
+    # row here, set `final` to false on both rows, and enable the
+    # manifest job below: it then combines the two. Do not gate this
+    # job with a job-level `if` on `matrix`: a job-level `if` is
+    # evaluated before the strategy expands, so `matrix` is unbound and
+    # the whole run fails to parse (zero jobs). The matrix itself is
+    # the enable switch: a row that is not wanted is simply not listed.
     strategy:
       fail-fast: false
       matrix:
         arch:
-          - { suffix: amd64, runs_on: ubuntu-latest, enabled: true, final: true }
-          - { suffix: arm64, runs_on: ubuntu-24.04-arm, enabled: false, final: false }
+          - { suffix: amd64, runs_on: ubuntu-latest, final: true }
     steps:
       - name: Checkout
         uses: actions/checkout@v4

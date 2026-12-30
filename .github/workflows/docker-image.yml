@@ -109,6 +109,12 @@ jobs:
             type=raw,value=latest-${{ matrix.arch.suffix }},enable={{is_default_branch}}
             type=sha,prefix=sha-,suffix=-${{ matrix.arch.suffix }}
             type=ref,event=tag,suffix=-${{ matrix.arch.suffix }}
+          # Pin the description here rather than taking it from the
+          # repository description: the metadata action would otherwise
+          # overwrite the Dockerfile's LABEL with whatever the repo
+          # description happens to say at build time.
+          labels: |
+            org.opencontainers.image.description=The pi agent sandbox image: pi, the pi-web front door and the genesis-agent-tools toolchain.
 
       - name: Login to GHCR
         uses: docker/login-action@v3

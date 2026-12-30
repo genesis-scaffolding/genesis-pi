@@ -69,6 +69,13 @@ agree. uid 1000 matches the Linux host the fleet runs on. A macOS
 host wants uid 501 and a rootless install wants root; both are
 documented variants, not a second design.
 
+The `USER` line is numeric (`USER 1000:1000`), not the account name.
+Verified on 2026-12-31 against brig 0.7.5 and hull 0.3.4: hull on
+Linux takes only a numeric uid and gid (or root) for the image's user,
+refusing `USER pi` because resolving the name would mean reading the
+image's files. The account is still `pi`; only the declaration is
+numeric.
+
 The image starts its own service. Its entrypoint is
 `/usr/local/bin/genesis-pi`, on the PATH, and it serves the front
 door whatever brig passes on the command line, because brig passes its

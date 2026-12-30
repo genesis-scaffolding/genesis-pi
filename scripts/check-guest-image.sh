@@ -33,10 +33,13 @@ fi
 
 # The image's declared runtime user.
 image_user="$(docker image inspect -f '{{.Config.User}}' "$IMAGE" 2>/dev/null || echo "")"
-if [[ "$image_user" == "pi" ]]; then
-  pass "the image runs as pi"
+# The user is numeric, not the name: hull on Linux takes only a numeric
+# uid and gid (or root) for the image's user. The account is still pi,
+# uid 1000, checked below by running it.
+if [[ "$image_user" == "1000" || "$image_user" == "1000:1000" ]]; then
+  pass "the image runs as uid 1000 (numeric, for hull)"
 else
-  fail "the image runs as '${image_user:-<none>}', not pi"
+  fail "the image runs as '${image_user:-<none>}', not uid 1000"
 fi
 
 # /bin/true at that literal path: brig runs it as the readiness probe.

@@ -179,7 +179,7 @@ passes. The image owes brig:
 | The service starts without an exec from brig | the entrypoint serves the front door whatever the arguments are |
 | A documented listening port | `30141` (`FRONTDOOR_PORT`): `EXPOSE 30141`, `PORT=30141`, `PI_WEB_HOSTNAME=0.0.0.0` |
 | A documented readiness signal | the front door answers `GET /` with a status below 500 |
-| The guest account | `pi`, uid 1000, home `/home/pi`, the image's `USER` |
+| The guest account | `pi`, uid 1000, home `/home/pi`. The image's `USER` is numeric (`1000:1000`), not the name: hull on Linux takes only a numeric uid and gid for the image's user |
 | A writable home | the guest home is a host directory owned by uid 1000; the entrypoint relocates and says so when it is not writable |
 | The brig guest binaries | `bash`, `sh`, `cat`, `true`, `sleep`, `stat`, `mount`, `mkdir`, `dirname`, `chown`, `chmod`, `rm`, plus `git`, `curl`, `jq`, `rg` |
 | The install trees readable by the runtime user | `chmod -R a+rX` over `/opt/pi-agent` and `/opt/pi-web` in the build; the G8 gate asserts it |

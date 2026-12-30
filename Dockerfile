@@ -226,7 +226,10 @@ ENV HOME=/home/pi \
 # brig mounts the project under /work/<basename> and exports
 # BRIG_PROJECT. The image never hard-codes a workspace path.
 WORKDIR /work
-USER pi
+# Numeric, not the name: hull on Linux takes only a numeric uid and gid
+# (or root) for the image's user, since resolving "pi" would mean reading
+# the image's files. The account is still pi, uid 1000, home /home/pi.
+USER 1000:1000
 EXPOSE ${FRONTDOOR_PORT}
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \

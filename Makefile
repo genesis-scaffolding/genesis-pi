@@ -17,7 +17,7 @@ help:
 version:  ## Print the image's version and its pins
 	@set -a; . ./versions.env; set +a; \
 	printf 'genesis-pi %s (toolchain %s, pi %s, pi-web %s)\n' \
-		"$$IMAGE_VERSION" "$$MY_AGENT_SKILLS_REF" "$$PI_VERSION" "$$PI_WEB_VERSION"
+		"$$IMAGE_VERSION" "$$GENESIS_AGENT_TOOLS_REF" "$$PI_VERSION" "$$PI_WEB_VERSION"
 
 # -----------------------------------------------------------------------------
 # Image
@@ -35,7 +35,7 @@ build: build-context  ## Build the image locally (reads versions.env for the pin
 		--build-arg UV_VERSION="$$UV_VERSION" \
 		--build-arg PYTHON_VERSION="$$PYTHON_VERSION" \
 		--build-arg PLAYWRIGHT_VERSION="$$PLAYWRIGHT_VERSION" \
-		--build-arg MY_AGENT_SKILLS_REF="$$MY_AGENT_SKILLS_REF" \
+		--build-arg GENESIS_AGENT_TOOLS_REF="$$GENESIS_AGENT_TOOLS_REF" \
 		--build-arg IMAGE_VERSION="$$IMAGE_VERSION" \
 		--build-arg IMAGE_REVISION="$$(git rev-parse --short HEAD 2>/dev/null || echo unknown)" \
 		--build-arg IMAGE_SOURCE="$(IMAGE_SOURCE)" \

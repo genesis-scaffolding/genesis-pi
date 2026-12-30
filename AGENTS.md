@@ -2,7 +2,7 @@
 
 This project is the pi agent sandbox image: the container brig runs for
 one user, carrying pi, the pi-web front door and the whole
-`my-agent-skills` toolchain. Shell, Docker and GitHub Actions. There
+`genesis-agent-tools` toolchain. Shell, Docker and GitHub Actions. There
 is no python in this repository.
 
 ## Conversational Style
@@ -169,7 +169,7 @@ Developer approval is required before adding any new package to the
 image.
 
 The image carries no credential and no egress logic. The toolchain is
-consumed from the pinned `my-agent-skills` checkout at build time;
+consumed from the pinned `genesis-agent-tools` checkout at build time;
 nothing in this repository duplicates it.
 
 ## Docs
@@ -196,7 +196,7 @@ and builds the image. `make smoke` runs the local QA gates against the
 built image.
 
 The image carries no credential and no model configuration. The
-`my-agent-skills` toolchain is consumed from the pinned checkout at
+`genesis-agent-tools` toolchain is consumed from the pinned checkout at
 build time; nothing in this repository duplicates it.
 
 ## Git Workflow
@@ -218,7 +218,7 @@ feat(image): the brig guest image and its entrypoint
 
 # Wrong
 feat(image): added the genesis-pi sandbox image, which carries pi, the
-pi-web front door and the my-agent-skills toolchain, and which the brig
+pi-web front door and the genesis-agent-tools toolchain, and which the brig
 profile boots.
 ```
 

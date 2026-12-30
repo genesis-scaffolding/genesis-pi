@@ -43,7 +43,7 @@ read_version() {
 IMAGE_VERSION="$(read_version "$TOOLCHAIN_ROOT/IMAGE_VERSION")"
 PI_VERSION="$(read_version "$TOOLCHAIN_ROOT/PI_VERSION")"
 PI_WEB_VERSION="$(read_version "$WEB_ROOT/VERSION")"
-TOOLCHAIN_REF="$(read_version "$TOOLCHAIN_ROOT/MY_AGENT_SKILLS_REF")"
+TOOLCHAIN_REF="$(read_version "$TOOLCHAIN_ROOT/GENESIS_AGENT_TOOLS_REF")"
 PORT_PIN="$(read_version "$TOOLCHAIN_ROOT/PORT")"
 if [[ "$PORT_PIN" == "unknown" ]]; then
   # The port is baked into the image from FRONTDOOR_PORT. The literal is

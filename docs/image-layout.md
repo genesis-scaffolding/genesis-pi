@@ -93,6 +93,15 @@ front door's tree and the execs brig runs. The entrypoint prepends the
 resolved home's `.local/bin` again at run time, for the case where
 the profile relocates the home.
 
+The image `PATH` does not reach a shell opened with `brig sh`: that
+shell starts with a plain `PATH` and rebuilds it from `/etc/profile`
+and the `profile.d` scripts. The image therefore writes
+`/etc/profile.d/pi-agent-path.sh` and appends the same guard to
+`/etc/profile` and `/root/.bashrc`, prepending `/root/.local/bin` and
+`/opt/pi-agent/bin` when they are absent. `genesis`, `gac`, `gmail`
+and the rest resolve from any shell in the guest, not only from the
+front door.
+
 The entrypoint computes three more, once, from the resolved home, and
 exports them:
 

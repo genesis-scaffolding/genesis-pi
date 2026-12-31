@@ -227,6 +227,19 @@ ENV HOME=/root \
     PI_WEB_IDLE_TIMEOUT_MS=0 \
     PATH=/root/.local/bin:/opt/pi-agent/bin:/usr/local/bin:/usr/sbin:/usr/local/sbin:/usr/bin:/sbin:/bin
 
+# An exec'd shell does not inherit the image's ENV PATH: brig sh starts
+# a plain shell, and a login shell's PATH is rebuilt from /etc/profile
+# and the profile.d scripts. Put the toolchain directories on PATH for
+# both, so `genesis`, `gac`, `gmail` and the rest resolve from any
+# shell opened inside the guest, not only from the front door.
+RUN mkdir -p /etc/profile.d \
+ && printf '%s\n' 'case ":${PATH}:" in *":/opt/pi-agent/bin:"*) ;; *) PATH="/root/.local/bin:/opt/pi-agent/bin:${PATH}" ;; esac' \
+      'export PATH' > /etc/profile.d/pi-agent-path.sh \
+ && printf '%s\n' 'case ":${PATH}:" in *":/opt/pi-agent/bin:"*) ;; *) PATH="/root/.local/bin:/opt/pi-agent/bin:${PATH}" ;; esac' \
+      'export PATH' >> /etc/profile \
+ && printf '%s\n' 'case ":${PATH}:" in *":/opt/pi-agent/bin:"*) ;; *) PATH="/root/.local/bin:/opt/pi-agent/bin:${PATH}" ;; esac' \
+      'export PATH' >> /root/.bashrc
+
 # brig mounts the project under /work/<basename> and exports
 # BRIG_PROJECT. The image never hard-codes a workspace path.
 WORKDIR /work

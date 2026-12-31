@@ -159,3 +159,43 @@ neutral, contract-driven image.
   with a different `guestHome` needs a different image.
 - pi-web is pre-1.0 and moves fast. The pins move by a reviewed pull
   request, and the front door and the pi CLI have to move together.
+
+## Addendum, 2026-12-31: what the running sandbox actually does
+
+The design above was verified by booting the image on the fleet box
+(brig 0.7.5, hull 0.3.4, hvi monitor) and measuring from inside the
+guest. The facts below are recorded so the next session does not have
+to re-derive them, and they are the source for §13 of the operator
+guide.
+
+The boot chain is brig, hull, containerd, then the `urunc` shim,
+which starts the guest init under the `hvi` monitor. `brig info`
+reports the stack as hull over containerd, runtime
+`io.containerd.urunc.v2`, hypervisor `hvi`, rootfs `overlay-block`.
+The guest filesystem after boot has exactly two host mounts: the
+guest home (`share0` on `/root`) and the project (`share1` on
+`/work/<basename>`), both virtiofs. The rootfs is an overlay over
+`/lowerroot`; `/tmp` and `/dev/shm` are tmpfs. `/home` is empty: the
+guest home is `/root`, and `pi-cwd` in `/root` is the entrypoint's
+symlink to the workspace.
+
+The network is not sealed. The guest has one resolver (`198.18.0.1`,
+the gateway), IPv4 only, unrestricted egress, and reaches host
+services bound on the host (the model gateway on `p3:8090`). The
+profile's `network: shared` puts every sandbox on the host on one
+network; isolation separates sandboxes but restricts no outbound
+traffic, and an egress policy is a separate choice. Publishing the
+front door on a non-loopback address makes pi-web's `Host:` trust
+check live: `PI_WEB_ALLOWED_HOSTS` must name the hostname the
+browser dials, or the front door answers `403 Untrusted request`.
+The profile example carries it as a literal `value:`.
+
+Two consequences were learned the hard way. First, `brig sh` starts
+a plain shell that does not inherit the image's `ENV PATH`, so the
+toolchain was invisible from a shell opened in the guest until the
+image wrote `/etc/profile.d/pi-agent-path.sh` and guarded `/etc/profile`
+and `/root/.bashrc` (commit `65ee7bf`). Second, the `genesis`, `gac`
+and `gmail` CLIs resolve their token files from the current working
+directory, not from the pi home; that premise changed with one user
+per box, and the escalation to the pi home is `t-bo3407` (ADR 0003 in
+genesis-agent-tools).

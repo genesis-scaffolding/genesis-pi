@@ -85,7 +85,11 @@ curl -I http://127.0.0.1:30141/
 ```
 
 The host side binds `127.0.0.1` unless the operator says otherwise.
-`brig network publish` publishes a port afterwards.
+`brig network publish` publishes a port afterwards. To reach the
+sandbox from another machine (for example over a VPN), publish on a
+non-loopback address, `--publish <host-ip>:30142:30141`, and set
+`PI_WEB_ALLOWED_HOSTS` in the profile to the hostname the browser
+dials, or the front door answers `403 Untrusted request` (§13).
 
 The guest home is a host directory brig creates. `--home` names it, so
 the same guest home can be shared between sessions (the user's own
@@ -232,3 +236,92 @@ door binds `0.0.0.0` inside the sandbox, and brig publishes it on
 profile. The boundary is the microVM, not the account inside it: the
 the guest runs as root, and everything the agent does happens inside
 the virtual machine, not on the host.
+
+## 13. What the boot looks like, and what the guest sees
+
+Measured on the fleet box (brig 0.7.5, hull 0.3.4, hvi monitor) on
+2026-12-31. `brig info` reports the stack as: hull over containerd,
+runtime `io.containerd.urunc.v2`, hypervisor `hvi`, rootfs
+`overlay-block`.
+
+### The boot chain
+
+1. **brig** reads the profile, pulls the image into its own
+   containerd namespace, and asks hull to boot it. hull starts the
+   guest kernel in a microVM under the `hvi` monitor, then hands the
+   container rootfs to a containerd shim, `urunc`. The shim is the
+   process that starts the guest's init and waits for the container's
+   main process; brig's `sleep infinity` keep-alive is the command it
+   passes, and the image's entrypoint serves the front door instead
+   (§4). The microVM is the boundary: the guest's kernel is its own,
+   and the only host paths inside are the two virtiofs shares.
+2. **The entrypoint** resolves the home, materialises the toolchain,
+   takes the lock, and `exec`s pi-web, which becomes pid 1's child.
+   The front door then opens in the workspace brig mounted.
+
+### The filesystem after boot
+
+| Mount | Type | Host backing | Persists |
+|---|---|---|---|
+| `/` | overlay over `/lowerroot`, upperdir `/run/urunc-overlay/upper` | the image | no |
+| `/root` | virtiofs `share0` | `~/.brig/homes/brig-<ref>/` (the guest home) | yes |
+| `/work/<basename>` | virtiofs `share1` | the project named on the `brig run` line | yes (it is your directory) |
+| `/tmp`, `/dev/shm` | tmpfs | none | no |
+
+`/root` is the guest home, not `/home/root`: `/home` is empty, and
+`HOME=/root`. `pi-cwd` in `/root` is a symlink the entrypoint creates
+to the workspace brig mounted (`/work/<basename>`), so the agent can
+find the default working directory without knowing the mount name.
+Nothing else from the host is mounted; the rootfs is the image itself.
+
+The workspace is the project argument of `brig run`:
+`brig run -d genesis-pi /path/to/repo --publish ...` mounts it at
+`/work/repo`, and the front door opens there. Without a project
+argument brig mounts nothing and the front door opens in `/work`.
+
+### The network
+
+The guest is a normal Linux box on a flat network, not a sealed one.
+Measured from inside the guest:
+
+- One resolver: `198.18.0.1`, also the default gateway. Public names
+  resolve and connect (IPv4 only; the guest has a link-local `fe80::`
+  and `::1`, but no global IPv6 address). `/etc/hosts` holds only
+  `localhost` and the guest hostname. There is no `host.docker.internal`,
+  `host.containers.internal` or `brig.internal` entry.
+- Egress is unrestricted. There is no allow list and no egress policy
+  on the profile.
+- Host services are reachable: the guest resolves the host's name and
+  reaches services bound on it (the model gateway on `p3:8090`, the
+  bare-metal pi-web on `p3:30141`). This is what makes a `models.json`
+  with `baseUrl: http://p3:8090/v1` work inside the sandbox.
+- The posture is `shared`: every sandbox on the host shares one
+  network, and sandboxes on it can reach each other. `isolated`
+  gives the sandbox its own network; neither posture restricts
+  outbound traffic. An egress policy is a separate choice, enforced
+  at the network gateway on hull/hvi.
+- The credential broker is not reachable from this profile: it vends
+  no credentials, only a literal `PI_WEB_ALLOWED_HOSTS` value.
+
+Publishing on a non-loopback address (for example
+`--publish 100.125.22.29:30142:30141`) exposes the front door on the
+network the host is on. The browser then sends a `Host:` header for
+the name it dialled, and pi-web trusts only the names in
+`PI_WEB_ALLOWED_HOSTS` (plus loopback and the IP itself): an untrusted
+`Host:` gets `403 Untrusted request`. The profile's `env:` block must
+therefore carry the hostname the browser uses, as a literal `value:`,
+not only the password. The bare-metal instance on the same host
+carries the same variable for the same reason.
+
+### The CLI credential files
+
+The pi configuration lives in `/root/.pi/agent` (`models.json`,
+`auth.json`, `settings.json`, `extensions/`, `sessions/`). The
+`genesis`, `gac` and `gmail` CLIs do not look there: each resolves its
+token file from the current working directory, walking up from it,
+and falls back to the pi home only when no ancestor holds one
+(`t-bo3407`, ADR 0003 in `genesis-agent-tools`). A `models.json`
+written into the guest home survives restarts; a token written into
+the workspace's `.pi/` is a host-visible file in the mounted project.
+An unauthenticated CLI is reported by its `config show` / `status`,
+never by a silent failure.

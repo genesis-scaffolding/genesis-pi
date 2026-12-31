@@ -41,4 +41,13 @@ env:
   - name: PI_WEB_PASSWORD
     ref: env.PI_WEB_PASSWORD
 
+  # The hostname the browser uses to reach the published port. pi-web
+  # trusts only the names in PI_WEB_ALLOWED_HOSTS (plus loopback and
+  # the IP itself): a Host: header for any other name gets
+  # 403 Untrusted request. Publish on a non-loopback address and this
+  # entry is required. The name is the host's own, so it is a literal
+  # value, not a secret.
+  - name: PI_WEB_ALLOWED_HOSTS
+    value: p3
+
 headless: true

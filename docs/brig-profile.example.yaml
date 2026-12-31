@@ -11,10 +11,12 @@ name: genesis-pi
 desc: the pi agent sandbox (pi + pi-web + the genesis-agent-tools toolchain)
 image: ghcr.io/genesis-scaffolding/genesis-pi:latest
 
-# The last element of the guest home is the guest account brig runs the
-# sandbox as. It has to be the image's own user: the image runs as pi
-# (uid 1000) with the home /home/pi.
-guestHome: /home/pi
+# The last element of the guest home is the guest account brig runs
+# the sandbox as. It has to be the image's own user: the image runs as
+# root, so the guest home is /root. Hull on Linux skips its gateway
+# admission only for uid 0, and a rootless install maps guest uid 0 to
+# the invoking host user, who owns the guest home.
+guestHome: /root
 
 kind: agent
 

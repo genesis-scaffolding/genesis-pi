@@ -17,9 +17,9 @@ host
       ├── boots the image (a plain OCI image, genericBoot: true)
       │     the container's command is brig's own: sleep infinity
       │     the entrypoint (ours) serves the front door
-      ├── mounts the guest home (host dir) at /home/pi
+      ├── mounts the guest home (host dir) at /root
       ├── mounts the workspace  (host dir) at /work/<basename>
-      ├── sets HOME=/home/pi and BRIG_PROJECT=/work/<basename>
+      ├── sets HOME=/root and BRIG_PROJECT=/work/<basename>
       └── publishes guest 30141 on 127.0.0.1:30141 on the host
             │
             └── inside the guest
@@ -48,8 +48,8 @@ its internals.
 |---|---|
 | The entrypoint | `/usr/local/bin/genesis-pi`, on the PATH, the image's `ENTRYPOINT` and the profile's `binary:` |
 | The port | `30141`, inside the guest on `0.0.0.0` |
-| The guest home | `/home/pi` |
-| The guest account | `pi`, uid `1000` |
+| The guest home | `/root` |
+| The guest account | `root`, uid `0` |
 | The workspace | `$BRIG_PROJECT`, which brig sets to `/work/<basename>`; the image never hard-codes it |
 | The labels | `sh.brig.agent=genesis-pi`, `sh.brig.agent.cli=genesis-pi`, `sh.brig.variant=stock` |
 | The image | `ghcr.io/genesis-scaffolding/genesis-pi`, signed with cosign (keyless) |
@@ -62,7 +62,7 @@ Line by line:
 | Line | What it is for |
 |---|---|
 | `image:` | the image brig boots. Pin it by digest when the operator wants an exact one. |
-| `guestHome: /home/pi` | not cosmetic. The last element is the guest account brig runs the sandbox as, so it has to be the image's own user. Change it and the image's `USER` has to change too. |
+| `guestHome: /root` | not cosmetic. The last element is the guest account brig runs the sandbox as, so it has to be the image's own user. The image runs as root: hull on Linux skips its gateway admission only for uid 0, and a rootless install maps guest uid 0 to the invoking host user, who owns the guest home. |
 | `binary: /usr/local/bin/genesis-pi` | the one command that starts the service. The absolute path does not depend on the exec's `PATH`. The bare name `genesis-pi` works too: it is on the `PATH`. |
 | `genericBoot: true` | a plain OCI image. brig supplies the kernel. |
 | `mem:`, `cpus:` | brig requires both. 4 GB and 4 vCPU is the working default: the image is about 2.1 GB and pi-web, node and the toolchain want room. |
@@ -192,10 +192,10 @@ starts. It names what was found and what is missing.
 
 ```
 [genesis-pi] image: genesis-pi 0.1.0 (toolchain 0062d5861c3b0787913b71790f8ce8d02d82c202, pi 1.7.0, pi-web 0.20.0)
-[genesis-pi] home: /home/pi (writable)
-[genesis-pi] profile: /home/pi/.pi/agent (5 extensions, 18 skills, settings.json)
+[genesis-pi] home: /root (writable)
+[genesis-pi] profile: /root/.pi/agent (5 extensions, 18 skills, settings.json)
 [genesis-pi] workspace: /work/Documents (BRIG_PROJECT)
-[genesis-pi] models: none at /home/pi/.pi/agent/models.json (the agent has no model configured)
+[genesis-pi] models: none at /root/.pi/agent/models.json (the agent has no model configured)
 [genesis-pi] auth: no PI_WEB_PASSWORD (anyone who can reach the published port reaches the agent)
 [genesis-pi] serving: http://0.0.0.0:30141
 ```
@@ -206,7 +206,7 @@ The three common cases:
 |---|---|---|
 | `models: none at ...` | the sandbox has no model. The front door is up; the chats fail. | write a `models.json` into the guest home and restart, or add a provider in the Models panel. |
 | `auth: no PI_WEB_PASSWORD` | anybody who can reach the published port reaches the agent. | set `PI_WEB_PASSWORD` in the profile's `env:` block. |
-| `home: relocated to /tmp/...` | the guest home is not writable by uid 1000. The profile does not persist. | check the guest home's ownership on the host. A macOS host wants uid 501; a rootless install wants root. Both are documented variants. |
+| `home: relocated to /tmp/...` | the guest home is not writable. The profile does not persist. | check the guest home's ownership on the host. On a rootless install guest uid 0 maps to the invoking host user, so the home must be owned by that user. |
 
 `workspace: /work (the default)` means brig did not export
 `BRIG_PROJECT`: no project was mounted, and the sandbox works in
@@ -230,5 +230,5 @@ The image holds no credential and no model configuration. The front
 door binds `0.0.0.0` inside the sandbox, and brig publishes it on
 `127.0.0.1` on the host by default. Set `PI_WEB_PASSWORD` in the
 profile. The boundary is the microVM, not the account inside it: the
-guest account is an ordinary unprivileged user with uid 1000, and
-everything the agent does happens inside it.
+the guest runs as root, and everything the agent does happens inside
+the virtual machine, not on the host.

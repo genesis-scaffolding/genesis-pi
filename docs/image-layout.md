@@ -65,10 +65,10 @@ same uid.
 Set by the image, overridable by the operator's profile.
 
 ```
-HOME=/home/pi                      relocated by the entrypoint if unwritable
+HOME=/root                        relocated by the entrypoint if unwritable
 PI_TOOLCHAIN_ROOT=/opt/pi-agent
 PI_WEB_ROOT=/opt/pi-web
-PATH=/home/pi/.local/bin:/opt/pi-agent/bin:/usr/local/bin:/usr/local/sbin:/usr/sbin:/usr/bin:/sbin:/bin
+PATH=/root/.local/bin:/opt/pi-agent/bin:/usr/local/bin:/usr/local/sbin:/usr/sbin:/usr/bin:/sbin:/bin
 UV_TOOL_DIR=/opt/pi-agent/uv/tools
 UV_TOOL_BIN_DIR=/opt/pi-agent/bin
 UV_PYTHON_INSTALL_DIR=/opt/pi-agent/uv/python
@@ -87,7 +87,7 @@ PI_WEB_IDLE_TIMEOUT_MS=0           a sandbox never idles itself out
 build argument sets `ENV PORT`, `EXPOSE` and `/opt/pi-agent/PORT`,
 which is the entrypoint's fallback.
 
-`/home/pi/.local/bin` is on the image's `PATH` because the user's own
+`/root/.local/bin` is on the image's `PATH` because the user's own
 CLIs live there, and every process in the guest has to find them: the
 front door's tree and the execs brig runs. The entrypoint prepends the
 resolved home's `.local/bin` again at run time, for the case where
@@ -179,13 +179,13 @@ passes. The image owes brig:
 | The service starts without an exec from brig | the entrypoint serves the front door whatever the arguments are |
 | A documented listening port | `30141` (`FRONTDOOR_PORT`): `EXPOSE 30141`, `PORT=30141`, `PI_WEB_HOSTNAME=0.0.0.0` |
 | A documented readiness signal | the front door answers `GET /` with a status below 500 |
-| The guest account | `pi`, uid 1000, home `/home/pi`. The image's `USER` is numeric (`1000:1000`), not the name: hull on Linux takes only a numeric uid and gid for the image's user |
-| A writable home | the guest home is a host directory owned by uid 1000; the entrypoint relocates and says so when it is not writable |
+| The guest account | `root`, uid 0, home `/root`. The image has no `USER` directive: hull on Linux skips its gateway admission only for uid 0, and a rootless install maps guest uid 0 to the invoking host user |
+| A writable home | the guest home is a host directory owned by the invoking host user (guest uid 0 maps to them on a rootless install); the entrypoint relocates and says so when it is not writable |
 | The brig guest binaries | `bash`, `sh`, `cat`, `true`, `sleep`, `stat`, `mount`, `mkdir`, `dirname`, `chown`, `chmod`, `rm`, plus `git`, `curl`, `jq`, `rg` |
 | The install trees readable by the runtime user | `chmod -R a+rX` over `/opt/pi-agent` and `/opt/pi-web` in the build; the G8 gate asserts it |
 | Labels | `sh.brig.agent=genesis-pi`, `sh.brig.agent.cli=genesis-pi`, `sh.brig.variant=stock`, plus the OCI labels |
 | No credential in the image | the G5 secret scan gate, before the push |
-| A writable `/work` | created and owned by `pi` in the build; brig mounts the project under it |
+| A writable `/work` | created in the build; brig mounts the project under it |
 | A stable, pinnable image reference | GHCR, cosign keyless signature, `latest`, `sha-<short>`, `vX.Y.Z` tags, digest pinning |
 
 `scripts/check-guest-image.sh` is the static half of brig's own

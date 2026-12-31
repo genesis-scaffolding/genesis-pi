@@ -248,7 +248,7 @@ docker volume create pi-g10-home >/dev/null 2>&1
 # Nothing is provisioned: no models.json, no settings file, no
 # credential file, anywhere.
 docker run -d --name pi-unprovisioned --network none \
-  -v pi-g10-home:/home/pi "$IMAGE" >/dev/null 2>&1
+  -v pi-g10-home:/root "$IMAGE" >/dev/null 2>&1
 if wait_for_front_door pi-unprovisioned 90; then
   pass "G10 the front door answers with nothing provisioned"
 else
@@ -303,7 +303,7 @@ docker exec pi-unprovisioned bash -c '
 ' >/dev/null 2>&1
 
 # A second instance against the same profile: one front door, not two.
-docker run --rm --network none -v pi-g10-home:/home/pi "$IMAGE" >"$WORKDIR/second.txt" 2>&1
+docker run --rm --network none -v pi-g10-home:/root "$IMAGE" >"$WORKDIR/second.txt" 2>&1
 second_code=$?
 if [ "$second_code" -eq 0 ] && grep -q "already serves this profile" "$WORKDIR/second.txt"; then
   pass "G10 a second instance does not start a second front door"
@@ -315,7 +315,7 @@ fi
 # A foreign argument (brig's keep-alive): the image serves anyway.
 docker volume create pi-g10-foreign-home >/dev/null 2>&1
 docker run -d --name pi-foreign --network none \
-  -v pi-g10-foreign-home:/home/pi "$IMAGE" sleep infinity >/dev/null 2>&1
+  -v pi-g10-foreign-home:/root "$IMAGE" sleep infinity >/dev/null 2>&1
 if wait_for_front_door pi-foreign 90; then
   pass "G10 the image serves even when brig's keep-alive is passed as an argument"
 else
@@ -328,7 +328,7 @@ docker rm -f pi-foreign >/dev/null 2>&1 || true
 # untouched, the managed files are still there.
 docker rm -f pi-unprovisioned >/dev/null 2>&1 || true
 docker run -d --name pi-unprovisioned-again --network none \
-  -v pi-g10-home:/home/pi "$IMAGE" >/dev/null 2>&1
+  -v pi-g10-home:/root "$IMAGE" >/dev/null 2>&1
 if wait_for_front_door pi-unprovisioned-again 90; then
   pass "G10 the front door answers on the second start"
 else
@@ -361,7 +361,7 @@ docker volume rm -f pi-g11-home >/dev/null 2>&1 || true
 docker volume create pi-g11-home >/dev/null 2>&1
 
 docker run -d --name pi-refresh --network none \
-  -v pi-g11-home:/home/pi "$IMAGE" >/dev/null 2>&1
+  -v pi-g11-home:/root "$IMAGE" >/dev/null 2>&1
 if wait_for_front_door pi-refresh 90; then
   pass "G11 the first start materialises the profile"
 else
@@ -381,7 +381,7 @@ docker exec pi-refresh bash -c '
 
 docker rm -f pi-refresh >/dev/null 2>&1 || true
 docker run -d --name pi-refresh --network none \
-  -v pi-g11-home:/home/pi "$IMAGE" >/dev/null 2>&1
+  -v pi-g11-home:/root "$IMAGE" >/dev/null 2>&1
 if wait_for_front_door pi-refresh 90; then
   pass "G11 the second start comes up"
 else

@@ -80,10 +80,10 @@ Before serving, the entrypoint prints what it found:
 
 ```
 [genesis-pi] image: genesis-pi 0.1.0 (toolchain 0062d5861c3b0787913b71790f8ce8d02d82c202, pi 1.7.0, pi-web 0.20.0)
-[genesis-pi] home: /home/pi (writable)
-[genesis-pi] profile: /home/pi/.pi/agent (5 extensions, 18 skills, settings.json)
+[genesis-pi] home: /root (writable)
+[genesis-pi] profile: /root/.pi/agent (5 extensions, 18 skills, settings.json)
 [genesis-pi] workspace: /work/Documents (BRIG_PROJECT)
-[genesis-pi] models: none at /home/pi/.pi/agent/models.json (the agent has no model configured)
+[genesis-pi] models: none at /root/.pi/agent/models.json (the agent has no model configured)
 [genesis-pi] auth: no PI_WEB_PASSWORD (anyone who can reach the published port reaches the agent)
 [genesis-pi] serving: http://0.0.0.0:30141
 ```

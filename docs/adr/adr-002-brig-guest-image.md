@@ -35,7 +35,7 @@ is the one the profile's `binary:` names, and that only runs when
 sandbox and returns.
 
 Second, brig mounts a host directory over the guest's home at boot.
-Anything the image bakes under /home/pi is invisible while the sandbox
+Anything the image bakes under /root is invisible while the sandbox
 is up, so the toolchain has to live outside the home and be
 materialised into it at start-up.
 
@@ -62,19 +62,24 @@ would need a pinned third-party BuildKit frontend, an overlay stage
 that compiles and injects the guest init, and a check that asserts
 the guest kernel; a generic boot needs none of it.
 
-The image runs as the unprivileged user `pi`, uid 1000, with the home
-`/home/pi`. The profile's `guestHome` is `/home/pi`, so the guest
-account brig derives is `pi` and the image's user and the guest home
-agree. uid 1000 matches the Linux host the fleet runs on. A macOS
-host wants uid 501 and a rootless install wants root; both are
-documented variants, not a second design.
+The image runs as root, with the home `/root`. The profile's
+`guestHome` is `/root`, so the guest account brig derives is `root`
+and the image's user and the guest home agree. The boundary is the
+microVM, not the guest account.
 
-The `USER` line is numeric (`USER 1000:1000`), not the account name.
-Verified on 2026-12-31 against brig 0.7.5 and hull 0.3.4: hull on
-Linux takes only a numeric uid and gid (or root) for the image's user,
+Root is not a preference, it is what brig on Linux requires. Hull
+takes only a numeric uid and gid (or root) for the image's user,
 refusing `USER pi` because resolving the name would mean reading the
-image's files. The account is still `pi`; only the declaration is
-numeric.
+image's files, and it skips its gateway admission only for uid 0:
+for any other uid, hvi joins the network gateway as that uid and is
+refused, because on a rootless install only the invoking host user
+may write to the gateway socket. A rootless install also maps guest
+uid 0 to the invoking host user, who owns the guest home; any other
+uid maps to a subordinate host uid that does not. Verified on
+2026-12-31 against brig 0.7.5 and hull 0.3.4: `USER 1000:1000` boots
+no further than the kernel line, with `hvi: Permission denied`, and
+a stock root image boots. So there is no `pi` account in the image
+at all.
 
 The image starts its own service. Its entrypoint is
 `/usr/local/bin/genesis-pi`, on the PATH, and it serves the front

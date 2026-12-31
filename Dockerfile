@@ -80,7 +80,7 @@ ENV UV_PYTHON=${PYTHON_VERSION} \
     UV_CACHE_DIR=/var/cache/uv \
     UV_LINK_MODE=copy \
     NPM_CONFIG_CACHE=/var/cache/npm \
-    HOME=/home/pi \
+    HOME=/root \
     PI_TOOLCHAIN_ROOT=/opt/pi-agent \
     PI_WEB_ROOT=/opt/pi-web \
     PI_OFFLINE=1 \
@@ -91,7 +91,7 @@ ENV UV_PYTHON=${PYTHON_VERSION} \
     PI_WEB_SKIP_VERSION_CHECK=1 \
     PI_WEB_IDLE_TIMEOUT_MS=0 \
     PORT=${FRONTDOOR_PORT} \
-    PATH=/home/pi/.local/bin:/opt/pi-agent/bin:/usr/local/bin:/usr/sbin:/usr/local/sbin:/usr/bin:/sbin:/bin
+    PATH=/root/.local/bin:/opt/pi-agent/bin:/usr/local/bin:/usr/sbin:/usr/local/sbin:/usr/bin:/sbin:/bin
 
 RUN uv python install "${PYTHON_VERSION}" \
  && python_bin="$(uv python find "${PYTHON_VERSION}")" \
@@ -173,31 +173,35 @@ RUN if [ "${INSTALL_CHROMIUM}" = "1" ]; then \
       npx --yes "playwright@${PLAYWRIGHT_VERSION}" install --with-deps chromium ; \
     fi
 
-# The runtime user and the writable roots. The base image ships a
-# "node" user on uid 1000; the sandbox's user takes that uid. The brig
-# profile's guestHome is /home/pi, so the guest account brig derives
-# (the last element of the guest home) is this user.
+# The guest runs as root. That is not a security choice: it is what
+# brig on Linux requires. The guest account brig derives is the last
+# element of the profile's guestHome, so guestHome is /root. Hull on
+# Linux skips its gateway admission only for uid 0, and a rootless
+# install maps guest uid 0 to the invoking host user, who owns the
+# guest home. Any non-root uid fails both: hvi joins the network
+# gateway as that uid and is refused, and the guest home maps to a
+# subordinate host uid that does not own it. The boundary is the
+# microVM, not the guest account.
 #
-# /home/pi/.local/bin is on the image's PATH: the user's own CLIs live
-# there, and every process in the guest (the front door's tree and the
-# execs brig runs) has to find them. The entrypoint prepends the
-# resolved home's .local/bin again at run time, for the case where the
-# profile relocates the home.
+# The base image ships a "node" user on uid 1000; it is removed so the
+# image carries no second account. /root/.local/bin is on the image's
+# PATH: the user's own CLIs live there, and every process in the guest
+# (the front door's tree and the execs brig runs) has to find them.
+# The entrypoint prepends the resolved home's .local/bin again at run
+# time, for the case where the profile relocates the home.
 #
-# /opt/pi-web/.next is writable by the runtime user on purpose: pi-web
-# rewrites its prerender-manifest.json at every launch to replace the
-# preview-mode secrets baked into the published tarball. Without that
-# rewrite the published values stay valid and could bypass pi-web's
-# password gate. Everything else under /opt/pi-web stays read-only.
+# /opt/pi-web/.next stays writable by the runtime user on purpose:
+# pi-web rewrites its prerender-manifest.json at every launch to
+# replace the preview-mode secrets baked into the published tarball.
+# Without that rewrite the published values stay valid and could
+# bypass pi-web's password gate. Everything else under /opt/pi-web
+# stays read-only.
 #
 # The fallback profile home is NOT created here: it belongs to the
 # runtime user and is created by the entrypoint at run time.
 RUN (userdel --remove node 2>/dev/null || true) \
- && useradd --create-home --uid 1000 --home-dir /home/pi --shell /bin/bash pi \
- && mkdir -p /home/pi/.pi /work \
- && chown -R pi:pi /home/pi /work \
- && chown -R pi:pi /opt/pi-web/.next \
- && rm -rf /home/pi/.npm /home/pi/.local /var/cache/npm /var/cache/uv \
+ && mkdir -p /root/.pi /work \
+ && rm -rf /root/.npm /root/.local /var/cache/npm /var/cache/uv \
  && chmod -R a+rX /opt/pi-agent /opt/pi-web
 
 LABEL org.opencontainers.image.title="genesis-pi" \
@@ -210,7 +214,7 @@ LABEL org.opencontainers.image.title="genesis-pi" \
       sh.brig.agent.cli="genesis-pi" \
       sh.brig.variant="stock"
 
-ENV HOME=/home/pi \
+ENV HOME=/root \
     PI_TOOLCHAIN_ROOT=/opt/pi-agent \
     PI_WEB_ROOT=/opt/pi-web \
     PI_OFFLINE=1 \
@@ -221,15 +225,16 @@ ENV HOME=/home/pi \
     PI_WEB_NO_OPEN=1 \
     PI_WEB_SKIP_VERSION_CHECK=1 \
     PI_WEB_IDLE_TIMEOUT_MS=0 \
-    PATH=/home/pi/.local/bin:/opt/pi-agent/bin:/usr/local/bin:/usr/sbin:/usr/local/sbin:/usr/bin:/sbin:/bin
+    PATH=/root/.local/bin:/opt/pi-agent/bin:/usr/local/bin:/usr/sbin:/usr/local/sbin:/usr/bin:/sbin:/bin
 
 # brig mounts the project under /work/<basename> and exports
 # BRIG_PROJECT. The image never hard-codes a workspace path.
 WORKDIR /work
-# Numeric, not the name: hull on Linux takes only a numeric uid and gid
-# (or root) for the image's user, since resolving "pi" would mean reading
-# the image's files. The account is still pi, uid 1000, home /home/pi.
-USER 1000:1000
+# No USER directive: the image runs as root. Hull on Linux takes only a
+# numeric uid and gid (or root) for the image's user, and root is the
+# only uid that passes its gateway admission and maps to the host user
+# who owns the guest home on a rootless install.
+USER 0
 EXPOSE ${FRONTDOOR_PORT}
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \

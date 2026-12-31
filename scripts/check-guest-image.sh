@@ -31,15 +31,15 @@ if ! docker image inspect "$IMAGE" >/dev/null 2>&1; then
   exit 2
 fi
 
-# The image's declared runtime user.
+# The image's declared runtime user. The image runs as root: hull on
+# Linux skips its gateway admission only for uid 0, and a rootless
+# install maps guest uid 0 to the invoking host user, who owns the
+# guest home. An empty User means root too.
 image_user="$(docker image inspect -f '{{.Config.User}}' "$IMAGE" 2>/dev/null || echo "")"
-# The user is numeric, not the name: hull on Linux takes only a numeric
-# uid and gid (or root) for the image's user. The account is still pi,
-# uid 1000, checked below by running it.
-if [[ "$image_user" == "1000" || "$image_user" == "1000:1000" ]]; then
-  pass "the image runs as uid 1000 (numeric, for hull)"
+if [[ -z "$image_user" || "$image_user" == "0" || "$image_user" == "0:0" || "$image_user" == "root" || "$image_user" == "root:root" ]]; then
+  pass "the image runs as root"
 else
-  fail "the image runs as '${image_user:-<none>}', not uid 1000"
+  fail "the image runs as '${image_user:-<none>}', not root"
 fi
 
 # /bin/true at that literal path: brig runs it as the readiness probe.
@@ -80,15 +80,15 @@ fi
 # The guest account and its uid.
 account="$(docker run --rm --network none --entrypoint bash "$IMAGE" -c 'id -un' 2>/dev/null || echo "")"
 uid="$(docker run --rm --network none --entrypoint bash "$IMAGE" -c 'id -u' 2>/dev/null || echo "")"
-if [[ "$account" == "pi" ]]; then
-  pass "the guest account is pi"
+if [[ "$account" == "root" ]]; then
+  pass "the guest account is root"
 else
-  fail "the guest account is '${account:-<none>}', not pi"
+  fail "the guest account is '${account:-<none>}', not root"
 fi
-if [[ "$uid" == "1000" ]]; then
-  pass "the guest account's uid is 1000"
+if [[ "$uid" == "0" ]]; then
+  pass "the guest account's uid is 0"
 else
-  fail "the guest account's uid is '${uid:-<none>}', not 1000"
+  fail "the guest account's uid is '${uid:-<none>}', not 0"
 fi
 
 # The writable roots: the guest home and the workspace mount point.

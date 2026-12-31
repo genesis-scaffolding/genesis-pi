@@ -59,7 +59,7 @@ WORKSPACE_SOURCE=""
 # 1. the home
 # --------------------------------------------------------------------------
 resolve_home() {
-  local home="${HOME:-/home/pi}"
+  local home="${HOME:-/root}"
   local fallback
 
   if [[ -d "$home" && -w "$home" ]]; then
